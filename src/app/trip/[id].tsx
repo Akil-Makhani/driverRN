@@ -1,7 +1,7 @@
 /** Port of lib/screens/trip_detail/view/trip_detail.dart. */
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ActionConfirmDialog } from '@/components/action-confirm-dialog';
 import { AppBar } from '@/components/app-bar';
@@ -14,7 +14,11 @@ import {
   TripStatusNumber,
 } from '@/core/constants/enums';
 import { Strings } from '@/core/constants/strings';
+import { Typography } from '@/core/constants/typography';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { DispatchSocket, SocketEvent } from '@/core/realtime/socket';
+import { DashboardRepository } from '@/core/services/dashboard-repository';
+import { formatRupees } from '@/core/utils/number-format';
 import {
   activeDestination,
   canShowRoute,
@@ -23,7 +27,7 @@ import {
 } from '@/core/utils/maps';
 import { useDashboardStore } from '@/features/dashboard/dashboard-store';
 import { BottomActionBar } from '@/features/trip/bottom-action-bar';
-import { CancelTripDialog } from '@/features/trip/cancel-trip-dialog';
+import { type CancelInfoState, CancelTripDialog } from '@/features/trip/cancel-trip-dialog';
 import { CompanyDetails } from '@/features/trip/company-details';
 import {
   ConfirmDeliverySheet,
@@ -49,6 +53,13 @@ export default function TripDetailScreen() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [knowMoreOpen, setKnowMoreOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelCharge, setCancelCharge] = useState<CancelInfoState>({ status: 'loading' });
+  /** Reason picked, waiting on the "₹X penalty will be charged" popup. */
+  const [penaltyAsk, setPenaltyAsk] = useState<{ reason: string; charge: number } | null>(null);
+  /** The cancel went through with a penalty: the calm "done" popup. */
+  const [penaltyDone, setPenaltyDone] = useState<{ charge: number; balanceAfter?: number } | null>(
+    null,
+  );
   const [deliverOpen, setDeliverOpen] = useState(false);
   /** Delivered went through: fireworks, then home. */
   const [celebrating, setCelebrating] = useState(false);
@@ -225,9 +236,47 @@ export default function TripDetailScreen() {
    * trips and only before Vehicle There — the server enforces the same window,
    * this just stops the driver reaching for a button that would be refused.
    */
-  const confirmCancel = (reason: string) => {
+  const openCancel = () => {
+    setCancelCharge({ status: 'loading' });
+    setCancelOpen(true);
+    // The cancel charge from Tempo App Setting and the wallet before/after,
+    // read fresh each time so the popup shows what the server will take.
+    void DashboardRepository.getCancelInfo(id)
+      .then((info) => setCancelCharge({ status: 'ready', info }))
+      .catch((e) => {
+        if (__DEV__) console.log('getCancelInfo failed:', e);
+        setCancelCharge({ status: 'failed' });
+      });
+  };
+
+  /**
+   * expectedCharge is the charge the popup showed; the server refuses the
+   * cancel (409, with a sentence for the driver) if it has changed since.
+   */
+  const confirmCancel = async (reason: string, expectedCharge: number) => {
     setCancelOpen(false);
-    void changeStatus(TripStatus.rejected, true, { reason });
+    // With a penalty, one more popup says so plainly before the cancel is sent.
+    if (expectedCharge > 0) {
+      // After the reason popup has faded out: iOS drops a Modal shown while
+      // another is still closing.
+      setTimeout(() => setPenaltyAsk({ reason, charge: expectedCharge }), 350);
+      return;
+    }
+    await sendCancel(reason, expectedCharge);
+  };
+
+  const sendCancel = async (reason: string, expectedCharge: number) => {
+    // With a penalty the screen stays put long enough to say, in the app's
+    // own popup, what was taken; its OK goes home. Without one, home at once.
+    const ok = await changeStatus(TripStatus.rejected, expectedCharge <= 0, {
+      reason,
+      expectedCharge,
+    });
+    if (ok && expectedCharge > 0) {
+      const after =
+        cancelCharge.status === 'ready' ? cancelCharge.info.balanceAfter : undefined;
+      setPenaltyDone({ charge: expectedCharge, balanceAfter: after });
+    }
   };
 
   // Routes from the driver's current location to wherever the trip is headed
@@ -262,7 +311,7 @@ export default function TripDetailScreen() {
                   title: Strings.cancelTripMenu,
                   icon: 'close-circle-outline',
                   destructive: true,
-                  onPress: () => setCancelOpen(true),
+                  onPress: openCancel,
                 },
               ]}
             />
@@ -282,6 +331,20 @@ export default function TripDetailScreen() {
 
           <ScrollView contentContainerStyle={styles.content}>
             <View style={styles.divider} />
+            {/* A trip the driver cancelled after accepting: what it cost them. */}
+            {trip?.statusNumber === CANCELLED && (trip.cancelCharge ?? 0) > 0 ? (
+              <View style={styles.penaltyBanner}>
+                <MaterialCommunityIcons name="wallet-outline" size={22} color={AppColors.error500} />
+                <View style={styles.penaltyBody}>
+                  <Text style={styles.penaltyTitle}>
+                    {`${Strings.cancelPenaltyLabel}  -${Strings.rupeesSign}${formatRupees(trip.cancelCharge)}`}
+                  </Text>
+                  <Text style={styles.penaltyText}>
+                    {Strings.cancelPenaltyTaken.replace('{amount}', formatRupees(trip.cancelCharge))}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
             <TripStatusTopView
               status={status}
               isReached={isReached}
@@ -367,9 +430,60 @@ export default function TripDetailScreen() {
         onCancel={() => setPendingStep(null)}
       />
 
+      <ActionConfirmDialog
+        visible={penaltyAsk !== null}
+        tone="danger"
+        icon="alert-circle-outline"
+        label={Strings.cancelPenaltyLabel}
+        title={Strings.cancelPenaltyAskTitle.replace('{amount}', formatRupees(penaltyAsk?.charge ?? 0))}
+        message={Strings.cancelPenaltyAskBody.replace('{amount}', formatRupees(penaltyAsk?.charge ?? 0))}
+        details={
+          cancelCharge.status === 'ready' &&
+          cancelCharge.info.walletBalance !== undefined &&
+          cancelCharge.info.balanceAfter !== undefined
+            ? [
+                Strings.cancelChargeBalance
+                  .replace('{now}', formatRupees(cancelCharge.info.walletBalance))
+                  .replace('{after}', formatRupees(cancelCharge.info.balanceAfter)),
+              ]
+            : undefined
+        }
+        cancelLabel={Strings.cancelTripDismiss}
+        cancelIcon="arrow-left"
+        confirmLabel={Strings.cancelPenaltyConfirm.replace('{amount}', formatRupees(penaltyAsk?.charge ?? 0))}
+        confirmIcon="close-circle-outline"
+        onConfirm={() => {
+          const ask = penaltyAsk;
+          setPenaltyAsk(null);
+          if (ask) void sendCancel(ask.reason, ask.charge);
+        }}
+        onCancel={() => setPenaltyAsk(null)}
+      />
+
+      <ActionConfirmDialog
+        visible={penaltyDone !== null}
+        tone="primary"
+        icon="check-circle-outline"
+        label={Strings.cancelTripLabel}
+        title={Strings.cancelChargeTakenTitle}
+        message={Strings.cancelChargeTaken.replace('{amount}', formatRupees(penaltyDone?.charge ?? 0))}
+        details={
+          penaltyDone?.balanceAfter !== undefined
+            ? [`${Strings.sideBarWallet}: ${Strings.rupeesSign}${formatRupees(penaltyDone.balanceAfter)}`]
+            : undefined
+        }
+        cancelLabel={Strings.cancelChargeTakenOk}
+        cancelIcon="check"
+        onCancel={() => {
+          setPenaltyDone(null);
+          router.back();
+        }}
+      />
+
       <CancelTripDialog
         visible={cancelOpen}
-        onConfirm={confirmCancel}
+        charge={cancelCharge}
+        onConfirm={(reason, expectedCharge) => void confirmCancel(reason, expectedCharge)}
         onCancel={() => setCancelOpen(false)}
       />
 
@@ -580,7 +694,25 @@ function ActionBar({
   }
 }
 
+/** Trip statusNumber for a cancelled trip (the server's tripStatus.constants.ts). */
+const CANCELLED = 6;
+
 const styles = StyleSheet.create({
+  penaltyBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 16,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#FDA29B',
+    backgroundColor: '#FEF3F2',
+  },
+  penaltyBody: { flex: 1, gap: 2 },
+  penaltyTitle: { ...Typography.subtitle2.extraBold, color: AppColors.error500 },
+  penaltyText: { ...Typography.body2.regular, color: AppColors.error500 },
   busy: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

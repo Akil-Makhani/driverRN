@@ -15,9 +15,11 @@ import {
   type TripDetailsResponse,
   type TripIdModel,
   type TripListResponse,
+  type TripCancelInfo,
   type TripLrLinks,
   fileAttachmentToJson,
   parsePresignedUrlResponse,
+  parseTripCancelInfo,
   parseProductResponse,
   parseTripDetailsResponse,
   parseTripListResponse,
@@ -53,6 +55,11 @@ export const DashboardRepository = {
    */
   async getTripLr(tripId: string): Promise<TripLrLinks> {
     return parseTripLrLinks(await ApiService.get(ApiUrls.tripLr(tripId)));
+  },
+
+  /** The cancel charge, read when the Cancel Trip popup opens. */
+  async getCancelInfo(tripId: string): Promise<TripCancelInfo> {
+    return parseTripCancelInfo(await ApiService.get(ApiUrls.tripCancelInfo(tripId)));
   },
 
   /** `body` carries a step's own data, e.g. Delivered's `{ delivered: [...] }`. */

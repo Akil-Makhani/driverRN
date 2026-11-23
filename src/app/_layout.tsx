@@ -10,6 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { NetworkBanner } from '@/components/network-banner';
 import { LocationOffDialog } from '@/components/location-off-dialog';
+import { LocationDisclosureHost } from '@/components/location-disclosure-dialog';
 import { UpdateGate } from '@/components/update-gate';
 import { Dispatch } from '@/core/realtime/dispatch';
 import {
@@ -133,6 +134,9 @@ export default function RootLayout() {
           {/* "Location is off", from the duty toggle or from dispatch taking
               the driver off duty. */}
           <LocationOffDialog key={`location-off-${language}`} />
+
+          {/* Play's prominent disclosure, before every location prompt. */}
+          <LocationDisclosureHost key={`location-disclosure-${language}`} />
 
           {/* Over every screen. The offer card is a Modal, so it draws its own. */}
           <NetworkBanner key={`network-${language}`} />

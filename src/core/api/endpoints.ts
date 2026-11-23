@@ -145,6 +145,8 @@ export const ApiUrls = {
   tripDetails: (tripId: string) => `/driver/trips/${tripId}`,
   /** The trip's LR as view/download links; see DashboardRepository.getTripLr. */
   tripLr: (tripId: string) => `/driver/trips/${tripId}/lr`,
+  /** What cancelling this trip would cost the driver; see TripCancelInfo. */
+  tripCancelInfo: (tripId: string) => `/driver/trips/${tripId}/cancel-info`,
   tripStatus: (tripId: string, status: string) =>
     `/driver/trips/${tripId}/${status}`,
   notificationPage: (page: number, perPage: number) =>

@@ -12,6 +12,7 @@ import * as Location from 'expo-location';
 import { Linking } from 'react-native';
 import { create } from 'zustand';
 
+import { confirmLocationDisclosure } from '@/components/location-disclosure-dialog';
 import { ActionConfirmDialog } from '@/components/action-confirm-dialog';
 import { Strings } from '@/core/constants/strings';
 import { LocationTracker } from '@/core/services/location-tracker';
@@ -40,6 +41,8 @@ export function LocationOffDialog() {
     // would still leave the app unable to read it.
     let permission = await Location.getForegroundPermissionsAsync();
     if (!permission.granted && permission.canAskAgain) {
+      // Play requires the app's own disclosure before the OS prompt.
+      if (!(await confirmLocationDisclosure())) return;
       permission = await Location.requestForegroundPermissionsAsync();
     }
     if (!permission.granted) {

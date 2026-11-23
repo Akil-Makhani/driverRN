@@ -195,6 +195,24 @@ export const en = {
   cancelTripConfirm: 'YES, CANCEL',
   cancelTripDismiss: 'KEEP TRIP',
   cancelTripFailed: 'Could not cancel this trip',
+  // Cancel charge: the Tempo App Setting amount taken from the wallet when the
+  // driver cancels a trip they had accepted. Shown in the Cancel Trip popup
+  // before they confirm; {amount}, {now} and {after} are rupee figures.
+  cancelPenaltyLabel: 'CANCEL PENALTY',
+  cancelPenaltyBody: 'If you cancel this trip, a penalty of ₹{amount} will be taken from your wallet.',
+  cancelPenaltyConfirm: 'PAY ₹{amount} & CANCEL',
+  cancelPenaltyTaken: '₹{amount} penalty taken from your wallet for this cancel',
+  cancelPenaltyAskTitle: '₹{amount} penalty will be charged',
+  cancelPenaltyAskBody: 'Cancelling this trip takes a penalty of ₹{amount} from your wallet. Do you still want to cancel?',
+  cancelChargeLoading: 'Checking the cancel charge…',
+  cancelChargeLine: 'Penalty ₹{amount}',
+  cancelChargeNone: 'No cancel charge for this trip.',
+  cancelChargeBalance: 'Wallet: ₹{now}  →  ₹{after} after cancelling',
+  cancelChargeBelowZero: 'Your wallet will go below zero. Your next trips will pay it back.',
+  cancelChargeFailed: 'Could not check the cancel charge. Check your internet and try again.',
+  cancelChargeTakenTitle: 'Trip cancelled',
+  cancelChargeTaken: '₹{amount} for this cancel has been adjusted in your wallet. It will be covered from your next trips\' earnings.',
+  cancelChargeTakenOk: 'OK, GOT IT',
   // Double-checks before each step forward. The office and the customer are
   // told the moment one lands, and none of them can be taken back from here.
   confirmNotYet: 'NOT YET',
@@ -566,6 +584,13 @@ export const en = {
   walletModeUpi: 'Online (UPI)',
   walletLoadFailed: 'Could not load your wallet. Check your internet and try again.',
   walletRetry: 'Try again',
+  walletCharges: 'Charges',
+  walletTabCharges: 'Charges',
+  walletNoCharges: 'No charges. Money taken for cancelling an accepted trip will show here.',
+  walletChargeTitle: 'Trip cancel charge',
+  walletChargeByOffice: 'Cancelled by the office',
+  walletOwe: 'You owe the office',
+  walletOweHint: 'Your next delivered trips will pay this back.',
 
   // Duty switch label when the driver is off duty
   offDuty: 'OFF DUTY',

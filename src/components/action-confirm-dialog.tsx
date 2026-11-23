@@ -141,7 +141,7 @@ export function ActionConfirmDialog({
                 ]}
               >
                 <MaterialCommunityIcons name={cancelIcon} size={18} color={cancelTint} />
-                <Text style={[styles.buttonText, { color: cancelTint }]} numberOfLines={1}>
+                <Text style={[styles.buttonText, styles.buttonTextFit, { color: cancelTint }]} numberOfLines={2}>
                   {cancelLabel}
                 </Text>
               </Pressable>
@@ -158,9 +158,11 @@ export function ActionConfirmDialog({
                 ]}
               >
                 <MaterialCommunityIcons name={confirmIcon} size={18} color={AppColors.white} />
+                {/* Shrinks, then wraps to a second line, inside the button: a long
+                    Gujarati/Hindi label ran past its edge with the icon. */}
                 <Text
-                  style={[styles.buttonText, { color: AppColors.white }]}
-                  numberOfLines={1}
+                  style={[styles.buttonText, styles.buttonTextFit, { color: AppColors.white }]}
+                  numberOfLines={2}
                   adjustsFontSizeToFit
                   minimumFontScale={0.8}
                 >
@@ -239,7 +241,8 @@ const styles = StyleSheet.create({
   detailText: { ...Typography.body2.semiBold, color: AppColors.text },
   actions: { flexDirection: 'row', gap: 10, marginTop: 22, alignSelf: 'stretch' },
   button: {
-    height: 50,
+    minHeight: 50,
+    paddingVertical: 6,
     borderRadius: 10,
     flexDirection: 'row',
     alignItems: 'center',
@@ -260,4 +263,5 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   fill: { flex: 1 },
   buttonText: { ...Typography.button2.extraBold },
+  buttonTextFit: { flexShrink: 1, textAlign: 'center' },
 });

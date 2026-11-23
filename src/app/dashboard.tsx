@@ -1,6 +1,6 @@
 /** Port of lib/screens/dashboard/view/dashboard_view.dart. */
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,7 +15,7 @@ import {
 import { showLocationOff } from '@/components/location-off-dialog';
 import { AppBar } from '@/components/app-bar';
 import { BrandMark } from '@/components/brand-mark';
-import { LocationDisclosureDialog } from '@/components/location-disclosure-dialog';
+import { confirmLocationDisclosure } from '@/components/location-disclosure-dialog';
 import { NotificationBell } from '@/components/notification-bell';
 import { Sidebar } from '@/components/sidebar';
 import { AppColors, Primary } from '@/core/constants/colors';
@@ -43,48 +43,6 @@ type Row = { kind: 'deliverAll' } | { kind: 'trip'; trip: TripItem };
 export default function DashboardScreen() {
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [disclosureVisible, setDisclosureVisible] = useState(false);
-
-  /**
-   * Resolver for the disclosure currently on screen.
-   *
-   * The tracker asks for consent inside an async call, but the answer arrives
-   * from a rendered modal, so the promise is held open here until the driver
-   * taps. A ref rather than state: resolving must not depend on a re-render
-   * having flushed.
-   */
-  const disclosureResolve = useRef<((granted: boolean) => void) | null>(null);
-
-  const answerDisclosure = useCallback((granted: boolean) => {
-    setDisclosureVisible(false);
-    disclosureResolve.current?.(granted);
-    disclosureResolve.current = null;
-  }, []);
-
-  /**
-   * Shows the prominent disclosure and resolves with the driver's answer. The
-   * tracker will only reach the OS permission prompt if this returns true —
-   * that ordering is what Google Play requires.
-   */
-  const confirmLocationDisclosure = useCallback(() => {
-    // A second call while one is open would strand the first promise; reuse is
-    // not needed, so refuse rather than leak it.
-    if (disclosureResolve.current) return Promise.resolve(false);
-    return new Promise<boolean>((resolve) => {
-      disclosureResolve.current = resolve;
-      setDisclosureVisible(true);
-    });
-  }, []);
-
-  // Unmounting with a disclosure open (logout, for one) must not leave the
-  // tracker awaiting a promise that can never settle.
-  useEffect(
-    () => () => {
-      disclosureResolve.current?.(false);
-      disclosureResolve.current = null;
-    },
-    [],
-  );
 
   const isLoading = useDashboardStore((s) => s.isLoading);
   const activeTrips = useDashboardStore((s) => s.activeTrips);
@@ -121,6 +79,10 @@ export default function DashboardScreen() {
    * on duty when the app opened. This handler adds only what needs a screen —
    * the disclosure in front of the background-location prompt, which is the
    * one request that is never made without a driver action.
+   *
+   * ensureLocationPermission shows the disclosure before the foreground
+   * prompt (Play rejected 1.0.9 when the OS prompt came first); the
+   * background prompt right after reuses that answer.
    */
   const handleDutyChange = async (value: boolean) => {
     if (value) {
@@ -256,11 +218,6 @@ export default function DashboardScreen() {
 
       <Sidebar visible={drawerOpen} onClose={() => setDrawerOpen(false)} />
 
-      <LocationDisclosureDialog
-        visible={disclosureVisible}
-        onAccept={() => answerDisclosure(true)}
-        onDecline={() => answerDisclosure(false)}
-      />
     </View>
   );
 }

@@ -353,7 +353,7 @@ export const useTripDetailStore = create<TripDetailState>((set, get) => ({
     const permission =
       source === 'camera'
         ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        : { granted: true }; // The system photo picker needs no permission.
     if (!permission.granted) return 'permission';
 
     const room = MAX_PHOTOS_PER_SLOT - get().files[documentType].length;

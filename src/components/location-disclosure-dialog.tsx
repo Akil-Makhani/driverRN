@@ -11,7 +11,14 @@
  * points are what a reviewer checks for. Declining must be a real choice, so
  * "Not now" leaves the driver on duty with tracking simply off rather than
  * blocking the toggle.
+ *
+ * It must come before EVERY location prompt, foreground included: Play
+ * rejected 1.0.9 ("Inadequate Prominent Disclosure") because the duty toggle
+ * raised the OS foreground prompt first and showed this only before the
+ * background one. So every request in the app goes through
+ * confirmLocationDisclosure() below, from the host mounted in the root layout.
  */
+import { create } from 'zustand';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -25,6 +32,53 @@ interface Props {
   onAccept: () => void;
   /** Driver declined. Duty still changes; tracking stays off. */
   onDecline: () => void;
+}
+
+// ── One disclosure for the whole app ─────────────────────────
+
+/**
+ * The foreground prompt is followed straight away by the background one; a
+ * disclosure accepted this recently covers both, so the driver is not shown
+ * the same card twice in a row.
+ */
+const RECENT_MS = 60_000;
+
+const useDisclosureStore = create<{
+  resolve: ((accepted: boolean) => void) | null;
+  acceptedAt: number;
+}>(() => ({ resolve: null, acceptedAt: 0 }));
+
+/**
+ * Shows the prominent disclosure and resolves with the driver's answer. Call
+ * it right before any OS location permission prompt, and prompt only on true.
+ */
+export function confirmLocationDisclosure(): Promise<boolean> {
+  const { resolve, acceptedAt } = useDisclosureStore.getState();
+  if (Date.now() - acceptedAt < RECENT_MS) return Promise.resolve(true);
+  // One on screen already: this caller is declined rather than left waiting.
+  if (resolve) return Promise.resolve(false);
+  return new Promise<boolean>((r) => useDisclosureStore.setState({ resolve: r }));
+}
+
+function answer(accepted: boolean) {
+  const { resolve } = useDisclosureStore.getState();
+  useDisclosureStore.setState({
+    resolve: null,
+    acceptedAt: accepted ? Date.now() : 0,
+  });
+  resolve?.(accepted);
+}
+
+/** Mounted once, in the root layout, over every screen. */
+export function LocationDisclosureHost() {
+  const open = useDisclosureStore((s) => s.resolve !== null);
+  return (
+    <LocationDisclosureDialog
+      visible={open}
+      onAccept={() => answer(true)}
+      onDecline={() => answer(false)}
+    />
+  );
 }
 
 export function LocationDisclosureDialog({ visible, onAccept, onDecline }: Props) {

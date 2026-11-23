@@ -401,6 +401,8 @@ export interface TripDetailsData {
   driverPayout?: number;
   /** What the offer showed when accepted; set once the weight changed it. */
   offeredPayout?: number;
+  /** On a cancelled trip: the penalty taken from the wallet for it. */
+  cancelCharge?: number;
   weightSlips: Attachment[];
   invoices: Attachment[];
   loadingImages: Attachment[];
@@ -440,6 +442,7 @@ export const parseTripDetailsResponse = (j: any): TripDetailsResponse => ({
         reachedAt: str(j.data.reachedAt),
         driverPayout: num(j.data.driverPayout),
         offeredPayout: num(j.data.offeredPayout),
+        cancelCharge: num(j.data.cancelCharge),
         weightSlips: list(j.data.weightSlips, parseAttachment),
         invoices: list(j.data.invoices, parseAttachment),
         loadingImages: list(j.data.loadingImages, parseAttachment),
@@ -509,6 +512,32 @@ export const parseTripLrLinks = (j: any): TripLrLinks => ({
   fileName: str(j?.data?.fileName),
   viewUrl: str(j?.data?.viewUrl),
   downloadUrl: str(j?.data?.downloadUrl),
+});
+
+/**
+ * GET /driver/trips/:tripId/cancel-info — what cancelling this trip would cost
+ * the driver, shown in the Cancel Trip popup before they confirm. `charge` is
+ * the Tempo App Setting amount for an accepted tempo trip (0 = no charge); it
+ * is taken from the wallet with the cancel, and the balance may go below zero.
+ * The charge is sent back as `expectedCharge`, so a figure changed in the
+ * admin panel meanwhile is refused (409) instead of charged unseen.
+ */
+export interface TripCancelInfo {
+  cancellable: boolean;
+  /** Why it can no longer be cancelled, written for the driver. */
+  reason?: string;
+  charge: number;
+  /** Wallet balance now and after the charge; unset when it could not be read. */
+  walletBalance?: number;
+  balanceAfter?: number;
+}
+
+export const parseTripCancelInfo = (j: any): TripCancelInfo => ({
+  cancellable: j?.data?.cancellable === true,
+  reason: str(j?.data?.reason ?? undefined) || undefined,
+  charge: num(j?.data?.charge) ?? 0,
+  walletBalance: num(j?.data?.walletBalance),
+  balanceAfter: num(j?.data?.balanceAfter),
 });
 
 /** Body for POST /driver/trips/delivered-all. */

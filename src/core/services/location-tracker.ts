@@ -446,18 +446,14 @@ function stopForegroundWatch(): void {
 // ── Reconciling ──────────────────────────────────────────────
 
 /**
- * Grants-or-asks, in that order.
- *
- * Requesting a permission that is already granted is harmless, but requesting
- * one that was denied-but-askable re-raises the system dialog — and this runs
- * on every trip refresh. Checking first turns a repeating popup into a no-op.
+ * Check only. This runs on every trip refresh, with no disclosure on screen,
+ * so it must never raise the OS prompt itself: Play rejected 1.0.9 for a
+ * location prompt that was not immediately preceded by the disclosure. The
+ * asking is done by ensureLocationPermission (core/utils/maps.ts), behind it.
  */
 async function ensureForegroundGranted(): Promise<boolean> {
   try {
-    const existing = await Location.getForegroundPermissionsAsync();
-    if (existing.granted) return true;
-    if (!existing.canAskAgain) return false;
-    return (await Location.requestForegroundPermissionsAsync()).granted;
+    return (await Location.getForegroundPermissionsAsync()).granted;
   } catch {
     return false;
   }

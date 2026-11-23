@@ -512,7 +512,7 @@ export const useRegistrationStore = create<RegistrationState>((set, get) => ({
     const permission =
       source === 'camera'
         ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        : { granted: true }; // The system photo picker needs no permission.
     if (!permission.granted) {
       set({ photoError: Strings.registerPhotoPermission });
       return;

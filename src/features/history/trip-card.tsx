@@ -136,6 +136,8 @@ export function TripCard({
   // A cancelled trip pays nothing, so its offered fare would only mislead.
   const earning = !cancelled && trip.driverPayout != null ? trip.driverPayout : undefined;
   const delivered = trip.statusNumber === TripStatusNumber.delivered;
+  // ...but the penalty for cancelling it was real money off the wallet.
+  const penalty = cancelled && trip.cancelCharge && trip.cancelCharge > 0 ? trip.cancelCharge : undefined;
 
   return (
     <Pressable
@@ -174,6 +176,14 @@ export function TripCard({
             </Text>
           </View>
         ) : null}
+        {penalty != null ? (
+          <View style={styles.earning}>
+            <Text style={[styles.earningLabel, styles.penaltyLabel]}>{Strings.cancelPenaltyLabel}</Text>
+            <Text style={[styles.earningAmount, styles.penaltyAmount]}>
+              {`-${Strings.rupeesSign}${formatRupees(penalty)}`}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.addressRow}>
@@ -182,6 +192,15 @@ export function TripCard({
           {trip.pickupAddress ?? ''}
         </Text>
       </View>
+
+      {penalty != null ? (
+        <View style={styles.penaltyStrip}>
+          <MaterialCommunityIcons name="wallet-outline" size={15} color={AppColors.error500} />
+          <Text style={styles.penaltyText}>
+            {Strings.cancelPenaltyTaken.replace('{amount}', formatRupees(penalty))}
+          </Text>
+        </View>
+      ) : null}
 
       <View style={styles.bottomRow}>
         {weight ? (
@@ -333,6 +352,19 @@ const styles = StyleSheet.create({
   earning: { alignItems: 'flex-end', marginLeft: 8 },
   earningLabel: { ...Typography.overline2.regular, color: TextShade.c600, letterSpacing: 0.3 },
   earningAmount: { ...Typography.subtitle1.extraBold },
+  penaltyLabel: { color: AppColors.error500 },
+  penaltyAmount: { color: AppColors.error500 },
+  penaltyStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: '#FEF3F2',
+  },
+  penaltyText: { ...Typography.caption.extraBold, color: AppColors.error500, flex: 1 },
   addressRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',

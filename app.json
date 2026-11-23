@@ -2,7 +2,7 @@
   "expo": {
     "name": "Tiles Drop Saathi",
     "slug": "driverRN",
-    "version": "1.0.8",
+    "version": "1.0.12",
     "orientation": "portrait",
     "icon": "./assets/images/icon/app_logo.png",
     "scheme": "tilesdropsaathi",
@@ -24,7 +24,7 @@
         ],
         "ITSAppUsesNonExemptEncryption": false
       },
-      "buildNumber": "3",
+      "buildNumber": "4",
       "entitlements": {
         "com.apple.developer.usernotifications.time-sensitive": true
       }
@@ -32,7 +32,7 @@
     "android": {
       "allowBackup": false,
       "package": "com.tilesdrop.partner",
-      "versionCode": 10,
+      "versionCode": 14,
       "softwareKeyboardLayoutMode": "resize",
       "googleServicesFile": "./firebase/google-services.json",
       "adaptiveIcon": {
@@ -62,7 +62,10 @@
       "predictiveBackGestureEnabled": false,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
       ]
     },
     "platforms": [
@@ -87,16 +90,8 @@
           "microphonePermission": false
         }
       ],
-      [
-        "expo-media-library",
-        {
-          "photosPermission": "This app shows your photos so you can attach the loading, weight slip, invoice and delivery photos for a trip.",
-          "savePhotosPermission": false,
-          "isAccessMediaLocationEnabled": false,
-          "granularPermissions": ["photo"]
-        }
-      ],
       "./plugins/with-crop-button-label",
+      "./plugins/with-optional-features",
       [
         "expo-location",
         {
@@ -154,9 +149,9 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "4dc032d4-d6c5-46b9-9599-c7a7aa8f94fa"
+        "projectId": "beb26929-e9f8-428c-866b-19d34d9168e7"
       }
     },
-    "owner": "webminiindia"
+    "owner": "faiz_kureshi"
   }
 }

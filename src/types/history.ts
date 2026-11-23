@@ -18,6 +18,11 @@ export interface TripDoc {
   totalWeight?: number;
   /** What the trip pays the driver; absent on a hand-assigned trip. */
   driverPayout?: number;
+  /**
+   * On a cancelled trip: the penalty taken from the wallet for it (the Tempo
+   * App Setting amount when the driver cancelled, or what the office chose).
+   */
+  cancelCharge?: number;
 }
 
 export const parseTripDoc = (j: any): TripDoc => ({
@@ -32,6 +37,7 @@ export const parseTripDoc = (j: any): TripDoc => ({
   pickupAddress: str(j?.pickupAddress),
   totalWeight: num(j?.totalWeight),
   driverPayout: num(j?.driverPayout),
+  cancelCharge: num(j?.cancelCharge),
 });
 
 export interface History {

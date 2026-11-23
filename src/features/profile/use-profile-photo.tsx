@@ -47,7 +47,7 @@ export function useProfilePhoto() {
     const permission =
       source === 'camera'
         ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+        : { granted: true }; // The system photo picker needs no permission.
     if (!permission.granted) {
       Alert.alert(Strings.profilePhotoTitle, Strings.registerPhotoPermission);
       return;

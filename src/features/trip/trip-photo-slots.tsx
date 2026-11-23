@@ -29,11 +29,9 @@ import type { DocumentTypeValue } from '@/core/constants/enums';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { closePhotoViewer, openPhotoViewer } from './photo-viewer';
-import { InAppGallery } from './in-app-gallery';
 import {
   MAX_PHOTOS_PER_SLOT,
   type PhotoSource,
-  type PickedPhoto,
   type TripAttachment,
   type UploadOutcome,
   useTripDetailStore,
@@ -58,15 +56,10 @@ const SLOT_ICON: Record<DocumentTypeValue, IconName> = {
 /** The slot whose chooser is open, shared by the slots and the picker. */
 const usePickerStore = create<{
   slot: PhotoSlot | null;
-  /** The in-app gallery is open over the chooser. */
-  gallery: boolean;
   open: (s: PhotoSlot | null) => void;
-  showGallery: (on: boolean) => void;
 }>((set) => ({
   slot: null,
-  gallery: false,
-  open: (slot) => set({ slot, gallery: false }),
-  showGallery: (gallery) => set({ gallery }),
+  open: (slot) => set({ slot }),
 }));
 
 /**
@@ -77,10 +70,6 @@ export function closePhotoPicker(): boolean {
   if (closePhotoViewer()) return true;
   if (useNoticeStore.getState().notice) {
     closeNotice();
-    return true;
-  }
-  if (usePickerStore.getState().gallery) {
-    usePickerStore.getState().showGallery(false);
     return true;
   }
   if (!usePickerStore.getState().slot) return false;
@@ -329,7 +318,6 @@ export function TripPhotoSlots({ slots }: { slots: PhotoSlot[] }) {
 export function TripPhotoPicker({ tripId }: { tripId: string }) {
   const insets = useSafeAreaInsets();
   const slot = usePickerStore((s) => s.slot);
-  const galleryOpen = usePickerStore((s) => s.gallery);
   // The slot stays drawn while the sheet slides away.
   const shown = useRef<PhotoSlot | null>(null);
   if (slot) shown.current = slot;
@@ -370,19 +358,12 @@ export function TripPhotoPicker({ tripId }: { tripId: string }) {
 
   const pick = async (source: PhotoSource) => {
     if (uploading != null) return;
-    // The gallery is our own sheet, so a tap outside it closes it; the
-    // system picker it replaces could only be closed with back.
-    if (source === 'library') {
-      usePickerStore.getState().showGallery(true);
-      return;
-    }
+    // Gallery is Android's system Photo Picker (several photos at once). It
+    // needs no storage permission; an in-app gallery needed READ_MEDIA_IMAGES,
+    // which Google Play rejected the 1.0.9 update for.
     report(await useTripDetailStore.getState().pickAndUpload(tripId, current.type, source));
   };
 
-  const uploadFromGallery = async (photos: PickedPhoto[]) => {
-    usePickerStore.getState().showGallery(false);
-    report(await useTripDetailStore.getState().uploadPicked(tripId, current.type, photos));
-  };
 
   const remove = (photo: TripAttachment) => {
     setRemoving(null);
@@ -510,15 +491,6 @@ export function TripPhotoPicker({ tripId }: { tripId: string }) {
           </>
         )}
       </Animated.View>
-
-      {/* Last, so it sits over the chooser. */}
-      <InAppGallery
-        visible={galleryOpen}
-        title={current.label}
-        limit={Math.max(0, MAX_PHOTOS_PER_SLOT - list.length)}
-        onClose={() => usePickerStore.getState().showGallery(false)}
-        onPicked={(photos) => void uploadFromGallery(photos)}
-      />
     </View>
   );
 }

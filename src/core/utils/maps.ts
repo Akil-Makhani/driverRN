@@ -9,6 +9,7 @@
  * them, formatted address text otherwise, which Maps geocodes server-side.
  */
 import * as Location from 'expo-location';
+import { confirmLocationDisclosure } from '@/components/location-disclosure-dialog';
 import { Linking } from 'react-native';
 
 import type { Address } from '@/types/trip';
@@ -83,6 +84,8 @@ export async function ensureLocationPermission(): Promise<boolean> {
   // as a refusal the caller can explain rather than prompting into the void.
   if (!existing.canAskAgain) return false;
 
+  // Play requires the app's own disclosure before the OS prompt.
+  if (!(await confirmLocationDisclosure())) return false;
   const requested = await Location.requestForegroundPermissionsAsync();
   return requested.granted;
 }
