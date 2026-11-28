@@ -29,6 +29,8 @@ import { type LrDownloadResult, LrFileStore } from '@/core/services/lr-file-stor
 import { lrNativeAvailable, lrShareAvailable } from '@/core/services/lr-native';
 import { LrDownloadedDialog } from '@/features/trip/lr-downloaded-dialog';
 import { lrErrorMessage, useLrDocument } from '@/features/trip/use-lr-document';
+import { TruckLoader } from '@/components/truck-loader';
+import { themed } from '@/core/theme/themed';
 
 /** Required only in a build that has it; see lr-native.ts. */
 const Pdf: typeof PdfType | null = lrNativeAvailable ? require('react-native-pdf').default : null;
@@ -161,8 +163,7 @@ function LrViewer({ Pdf }: { Pdf: typeof PdfType }) {
 
         {!error && !isLoaded && (
           <View style={styles.overlay} pointerEvents="none">
-            <ActivityIndicator size="large" color={AppColors.primary} />
-            <Text style={styles.overlayText}>{Strings.lrLoading}</Text>
+            <TruckLoader label={Strings.lrLoading} />
           </View>
         )}
 
@@ -237,7 +238,7 @@ function LrViewer({ Pdf }: { Pdf: typeof PdfType }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: AppColors.white },
   body: { flex: 1, backgroundColor: Primary.c100 },
   pdf: { flex: 1, backgroundColor: Primary.c100 },
@@ -252,7 +253,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 30,
     gap: 12,
   },
-  overlayText: { ...Typography.body2.semiBold, color: TextShade.c700 },
   errorText: { ...Typography.body1.semiBold, color: AppColors.text, textAlign: 'center' },
   footer: {
     paddingHorizontal: 15,
@@ -283,4 +283,4 @@ const styles = StyleSheet.create({
   buttonRow: { flexDirection: 'row', gap: 10 },
   buttonGrow: { flex: 1 },
   buttonText: { ...Typography.button2.extraBold },
-});
+}));

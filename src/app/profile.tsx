@@ -11,6 +11,7 @@ import { type ComponentProps, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,11 +23,13 @@ import {
 import { AppBar } from '@/components/app-bar';
 import { DriverAvatar } from '@/components/driver-avatar';
 import { Sidebar } from '@/components/sidebar';
+import { Images } from '@/core/constants/assets';
 import { AppColors, Primary, TextShade } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { useSession } from '@/core/session';
 import { useProfilePhoto } from '@/features/profile/use-profile-photo';
+import { themed } from '@/core/theme/themed';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -64,6 +67,20 @@ export default function ProfileScreen() {
           end={{ x: 1, y: 1 }}
           style={[styles.hero, compact ? styles.heroCompact : null]}
         >
+          {/* Tiles Drop Saathi branding behind the photo: soft rings, a faint
+              TD watermark, and the name strip across the top. */}
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <View style={[styles.ring, styles.ringLeft]} />
+            <View style={[styles.ring, styles.ringRight]} />
+            <Text style={styles.watermark} allowFontScaling={false}>TD</Text>
+          </View>
+          <View style={[styles.brand, compact ? styles.brandCompact : null]}>
+            <Image source={Images.appMark} style={styles.brandMark} />
+            <Text style={styles.brandName} allowFontScaling={false}>Tiles Drop</Text>
+            <View style={styles.brandDivider} />
+            <Text style={styles.brandSaathi} allowFontScaling={false}>SAATHI</Text>
+          </View>
+
           {/* Tapping the photo shows it full screen; the camera badge (or
               tapping when there is no photo yet) changes it. */}
           <View style={photoStyle}>
@@ -189,7 +206,7 @@ function formatDate(value?: string): string {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: '#F4F7F9' },
   scroll: { flex: 1 },
   content: { flexGrow: 1 },
@@ -200,8 +217,46 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
+    overflow: 'hidden',
   },
-  heroCompact: { paddingTop: 16, paddingBottom: 40 },
+  heroCompact: { paddingTop: 12, paddingBottom: 40 },
+  ring: {
+    position: 'absolute',
+    borderRadius: 999,
+    borderWidth: 26,
+    borderColor: 'rgba(255,255,255,0.05)',
+  },
+  ringLeft: { width: 220, height: 220, left: -110, top: -60 },
+  ringRight: { width: 260, height: 260, right: -120, bottom: -130, borderColor: 'rgba(255,213,74,0.08)' },
+  watermark: {
+    position: 'absolute',
+    right: -6,
+    top: 30,
+    fontSize: 150,
+    lineHeight: 160,
+    fontWeight: '900',
+    letterSpacing: -8,
+    color: 'rgba(255,255,255,0.07)',
+    transform: [{ rotate: '-10deg' }],
+  },
+  brand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 4,
+    paddingRight: 14,
+    paddingVertical: 4,
+    marginBottom: 16,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  brandCompact: { marginBottom: 10 },
+  brandMark: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)' },
+  brandName: { ...Typography.body2.extraBold, color: AppColors.white, letterSpacing: 0.3 },
+  brandDivider: { width: 1, height: 14, backgroundColor: 'rgba(255,255,255,0.4)' },
+  brandSaathi: { ...Typography.caption.extraBold, color: '#FFD54A', letterSpacing: 3 },
   nameCompact: { ...Typography.h4.extraBold, marginTop: 6 },
   photo: {
     borderWidth: 4,
@@ -285,4 +340,4 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, marginLeft: 12 },
   rowLabel: { ...Typography.caption.bold, color: TextShade.c700 },
   rowValue: { ...Typography.body1.extraBold, color: AppColors.text, marginTop: 1 },
-});
+}));

@@ -50,6 +50,8 @@ import { localDigits } from '@/core/i18n/language';
 import { groupDigits } from '@/core/utils/number-format';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { useRegistrationStore } from '@/features/auth/registration-store';
+import { TruckLoader } from '@/components/truck-loader';
+import { themed } from '@/core/theme/themed';
 
 /** A check this recent is not worth repeating when the screen is re-entered. */
 const RECHECK_AFTER_MS = 10_000;
@@ -315,15 +317,13 @@ export default function PendingApprovalScreen() {
       </ScrollView>
 
       {isEntering && (
-        <View style={styles.loadingOverlay} pointerEvents="auto">
-          <ActivityIndicator size="large" color={AppColors.primary} />
-        </View>
+        <TruckLoader overlay />
       )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: AppColors.white },
   scroll: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 10 },
 
@@ -441,10 +441,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   buttonQuietText: { ...Typography.button2.extraBold, color: Primary.c900 },
-  loadingOverlay: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.4)',
-  },
-});
+}));

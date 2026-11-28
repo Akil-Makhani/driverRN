@@ -26,6 +26,7 @@ import type { LrDownloadResult } from '@/core/services/lr-file-store';
 import { lrNativeAvailable } from '@/core/services/lr-native';
 import { LrDownloadedDialog } from './lr-downloaded-dialog';
 import { lrErrorMessage, useLrDocument } from './use-lr-document';
+import { themed } from '@/core/theme/themed';
 
 export function LrDocument({ tripId, lrNumber }: { tripId?: string; lrNumber?: string }) {
   const router = useRouter();
@@ -163,7 +164,7 @@ function LrButton({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   card: {
     marginTop: 15,
     borderRadius: 5,
@@ -205,4 +206,4 @@ const styles = StyleSheet.create({
   buttonFilled: { backgroundColor: AppColors.primary },
   buttonDimmed: { opacity: 0.6 },
   buttonText: { ...Typography.button2.extraBold },
-});
+}));

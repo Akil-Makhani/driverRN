@@ -10,6 +10,7 @@ import { Typography } from '@/core/constants/typography';
 import { formatRupees } from '@/core/utils/number-format';
 import { RouteButton } from '@/features/dashboard/route-button';
 import type { TripItem } from '@/types/trip';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   trip: TripItem;
@@ -101,7 +102,7 @@ export function DashboardCell({ trip, onPress, onAcceptPress }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   card: {
     marginHorizontal: 10,
     marginTop: 10,
@@ -169,4 +170,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   acceptText: { ...Typography.button2.extraBold, color: AppColors.primary },
-});
+}));

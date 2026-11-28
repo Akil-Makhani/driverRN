@@ -6,6 +6,7 @@ import { AppColors, TextShade } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import type { TripDetailsData } from '@/types/trip';
+import { themed } from '@/core/theme/themed';
 
 /** Pickup contact, with a tap-to-call button. */
 export function CompanyDetails({ details }: { details: TripDetailsData | null }) {
@@ -40,7 +41,7 @@ export function CompanyDetails({ details }: { details: TripDetailsData | null })
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: { paddingHorizontal: 15 },
   headerRow: {
     flexDirection: 'row',
@@ -55,4 +56,4 @@ const styles = StyleSheet.create({
   phoneColumn: { flex: 1 },
   label: { ...Typography.body2.semiBold, color: TextShade.c700 },
   value: { ...Typography.subtitle2.extraBold, color: AppColors.text, marginTop: 2 },
-});
+}));

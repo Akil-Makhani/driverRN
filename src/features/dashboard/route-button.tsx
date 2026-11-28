@@ -21,6 +21,7 @@ import {
   openRoute,
 } from '@/core/utils/maps';
 import { isSuccess } from '@/types/api';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   tripId: string;
@@ -77,7 +78,7 @@ export function RouteButton({ tripId }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   button: {
     width: 32,
     height: 32,
@@ -89,4 +90,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

@@ -13,6 +13,7 @@ import { Image, type ImageStyle, type StyleProp, StyleSheet, View } from 'react-
 
 import { Images } from '@/core/constants/assets';
 import { useSession } from '@/core/session';
+import { themed } from '@/core/theme/themed';
 
 export function DriverAvatar({ style }: { style: StyleProp<ImageStyle> }) {
   const url = useSession((s) => s.user?.profilePhotoUrl);
@@ -36,6 +37,6 @@ export function DriverAvatar({ style }: { style: StyleProp<ImageStyle> }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   over: { position: 'absolute', top: 0, left: 0 },
-});
+}));

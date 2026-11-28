@@ -19,6 +19,7 @@ import { AppColors, Primary, TextShade } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { isUpdateRequired, startRequiredUpdate } from '@/core/services/app-update';
+import { themed } from '@/core/theme/themed';
 
 /** How often an open app asks again. */
 const RECHECK_MS = 10 * 60 * 1000;
@@ -90,7 +91,7 @@ export function UpdateGate() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: {
     flex: 1,
     backgroundColor: AppColors.white,
@@ -117,4 +118,4 @@ const styles = StyleSheet.create({
   button: { alignSelf: 'stretch', marginTop: 32 },
   buttonBusy: { opacity: 0.6 },
   hint: { ...Typography.body2.regular, color: TextShade.c700, marginTop: 12, textAlign: 'center' },
-});
+}));

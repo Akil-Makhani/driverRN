@@ -6,6 +6,7 @@ import { Images } from '@/core/constants/assets';
 import { AppColors, GreenGradient, Primary } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   title: string;
@@ -50,7 +51,7 @@ export function HistoryWalletHeader({ title, subTitle, isForWallet }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: {
     height: 105,
     paddingHorizontal: 15,
@@ -65,4 +66,4 @@ const styles = StyleSheet.create({
   title: Typography.h1.extraBold,
   subTitle: { ...Typography.h4.regular, color: AppColors.text },
   walletImage: { width: 70, height: 70, resizeMode: 'cover' },
-});
+}));

@@ -91,6 +91,8 @@ export const ApiUrls = {
   notificationCount: '/driver/notifications/count',
   notificationClick: '/driver/notifications/clicked/',
   clearedAll: '/driver/notifications/clear-all',
+  notificationDelete: '/driver/notifications/',
+  notificationDeleteMany: '/driver/notifications/delete-many',
   deliverAll: '/driver/trips/delivered-all',
   uploadUrl: '/driver/documents/upload-url',
   deleteDocument: '/driver/documents?fileKey=',

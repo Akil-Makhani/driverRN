@@ -13,6 +13,7 @@ import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { LANGUAGES, useLanguageStore } from '@/core/i18n/language';
 import { LanguageOptions } from './language-options';
+import { themed } from '@/core/theme/themed';
 
 export function LanguageButton() {
   const [open, setOpen] = useState(false);
@@ -51,7 +52,7 @@ export function LanguageButton() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -87,4 +88,4 @@ const styles = StyleSheet.create({
   },
   cancel: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 8, marginTop: 12 },
   cancelText: { ...Typography.body1.medium, color: TextShade.c700 },
-});
+}));

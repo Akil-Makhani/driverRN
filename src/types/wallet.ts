@@ -6,7 +6,9 @@
  * Setting amount when the driver cancels an accepted trip, or what the office
  * chose when it cancelled for them.
  *
- * balance = earned - paid - charged, worked out on the server. It may be below
+ * The office can give a charge back (a refund), in full or in parts.
+ *
+ * balance = earned - paid - charged + refunded, worked out on the server. It may be below
  * zero: the driver then owes the office, and their next trips pay it back.
  */
 import { type Envelope, list, num, str } from './api';
@@ -17,6 +19,8 @@ export interface WalletSummary {
   totalEarned: number;
   totalPaid: number;
   totalCharges: number;
+  /** Charges the office gave back (Refund in the admin panel). */
+  totalRefunds: number;
   balance: number;
 }
 
@@ -40,6 +44,7 @@ export interface WalletPayment {
   mode: PaymentMode;
   note?: string;
   paidAt?: string;
+  paidAtIso?: string;
 }
 
 export interface WalletCharge {
@@ -55,11 +60,29 @@ export interface WalletCharge {
   chargedAtIso?: string;
 }
 
+/**
+ * Money the office gave back on a cancel charge. A charge can be refunded in
+ * parts, so each refund is its own entry; the charge itself never changes.
+ */
+export interface WalletRefund {
+  id?: string;
+  amount: number;
+  /** What the charge was, for "Charge was ₹500". */
+  chargeAmount: number;
+  reason?: string;
+  tripId?: string;
+  driverTripNumber?: number;
+  orderNumber?: string;
+  refundedAt?: string;
+  refundedAtIso?: string;
+}
+
 export interface Wallet {
   summary: WalletSummary;
   trips: WalletTrip[];
   payments: WalletPayment[];
   charges: WalletCharge[];
+  refunds: WalletRefund[];
 }
 
 export type WalletResponse = Envelope<Wallet>;
@@ -81,6 +104,7 @@ const parsePayment = (j: any): WalletPayment => ({
   mode: j?.mode === 'upi' ? 'upi' : 'cash',
   note: str(j?.note ?? undefined) || undefined,
   paidAt: formatTimestamp(j?.paidAt),
+  paidAtIso: str(j?.paidAt ?? undefined),
 });
 
 const parseCharge = (j: any): WalletCharge => ({
@@ -95,6 +119,18 @@ const parseCharge = (j: any): WalletCharge => ({
   chargedAtIso: str(j?.chargedAt ?? undefined),
 });
 
+const parseRefund = (j: any): WalletRefund => ({
+  id: str(j?._id),
+  amount: num(j?.amount) ?? 0,
+  chargeAmount: num(j?.chargeAmount) ?? 0,
+  reason: str(j?.reason ?? undefined) || undefined,
+  tripId: str(j?.tripId ?? undefined) || undefined,
+  driverTripNumber: num(j?.driverTripNumber ?? undefined),
+  orderNumber: str(j?.orderNumber ?? undefined) || undefined,
+  refundedAt: formatTimestamp(j?.refundedAt),
+  refundedAtIso: str(j?.refundedAt ?? undefined),
+});
+
 export const parseWalletResponse = (j: any): WalletResponse => ({
   status: j?.status,
   message: j?.message,
@@ -105,11 +141,13 @@ export const parseWalletResponse = (j: any): WalletResponse => ({
           totalEarned: num(j.data.summary?.totalEarned) ?? 0,
           totalPaid: num(j.data.summary?.totalPaid) ?? 0,
           totalCharges: num(j.data.summary?.totalCharges) ?? 0,
+          totalRefunds: num(j.data.summary?.totalRefunds) ?? 0,
           balance: num(j.data.summary?.balance) ?? 0,
         },
         trips: list(j.data.trips, parseTrip),
         payments: list(j.data.payments, parsePayment),
         charges: list(j.data.charges, parseCharge),
+        refunds: list(j.data.refunds, parseRefund),
       }
     : null,
 });

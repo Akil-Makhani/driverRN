@@ -5,6 +5,7 @@
 import { Image, StyleSheet } from 'react-native';
 
 import { Images } from '@/core/constants/assets';
+import { themed } from '@/core/theme/themed';
 
 export function BrandMark() {
   return (
@@ -17,6 +18,6 @@ export function BrandMark() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   mark: { width: 34, height: 34, borderRadius: 8 },
-});
+}));

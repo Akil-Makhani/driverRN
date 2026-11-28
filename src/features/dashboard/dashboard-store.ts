@@ -6,6 +6,7 @@ import { DashboardRepository } from '@/core/services/dashboard-repository';
 import { LocationTracker } from '@/core/services/location-tracker';
 import { useSession } from '@/core/session';
 import { isSuccess } from '@/types/api';
+import { Strings } from '@/core/constants/strings';
 import type { Product, TripIdModel, TripItem } from '@/types/trip';
 
 interface DashboardState {
@@ -17,8 +18,16 @@ interface DashboardState {
   /** Master product list, loaded once and handed to the confirm-load sheet. */
   products: Product[];
 
+  /**
+   * The server's "you are on a trip" when the driver tried to go off duty
+   * mid-trip (their own tap only); the dashboard shows it, then clears it.
+   */
+  onTripBlock: string | null;
+  clearOnTripBlock: () => void;
+
   syncDutyFromSession: () => void;
-  setDuty: (value: boolean) => Promise<void>;
+  /** `silent`: an automatic switch (location off), never shown as a popup. */
+  setDuty: (value: boolean, opts?: { silent?: boolean }) => Promise<void>;
   getProducts: () => Promise<void>;
   getTrips: () => Promise<void>;
   acceptTrip: (tripId: string) => Promise<void>;
@@ -62,7 +71,10 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     set({ selectedDutyValue: useSession.getState().user?.dutyStatus === 'on' });
   },
 
-  async setDuty(value) {
+  onTripBlock: null,
+  clearOnTripBlock: () => set({ onTripBlock: null }),
+
+  async setDuty(value, opts) {
     // Optimistic: the switch follows the tap immediately, then reconciles with
     // the server's answer. Dart left the old value on screen until the request
     // returned, which made the toggle feel broken on a slow connection.
@@ -73,6 +85,11 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     } catch (e) {
       if (__DEV__) console.log('setDuty failed:', e);
       set({ selectedDutyValue: !value });
+      // On a trip: off duty only after it is delivered (bst-api duty.controller).
+      const err = e as { code?: string; message?: string };
+      if (!value && err?.code === 'ON_TRIP' && !opts?.silent) {
+        set({ onTripBlock: err.message || Strings.dutyOnTripMessage });
+      }
     }
   },
 

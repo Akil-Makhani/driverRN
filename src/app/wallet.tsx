@@ -1,17 +1,21 @@
 /**
  * The driver's wallet: what each delivered tempo trip earned, what the office
  * has paid (cash or UPI, recorded in the admin panel), what it has charged
- * (a trip-cancel charge), and what is still due.
+ * (a trip-cancel charge), what it gave back on a charge (a refund), and what
+ * is still due.
+ *
+ * Tabs: All (every entry, newest first), Trips (delivered trips only),
+ * Payments, Charges, Refunds.
  *
  * Nothing is worked out on the phone — the server sums trips, payments and
  * charges, so the driver and the admin always see the same numbers. A charge
  * bigger than the earnings takes the balance below zero: the card then says
  * the driver owes the office, in red, until their next trips pay it back.
  */
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -23,38 +27,98 @@ import {
 import { AppBar } from '@/components/app-bar';
 import { NotificationBell } from '@/components/notification-bell';
 import { Sidebar } from '@/components/sidebar';
-import { AppColors, Primary, TextShade } from '@/core/constants/colors';
+import { AppColors, Primary, TextShade, tc } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { WalletRepository } from '@/core/services/wallet-repository';
 import { formatRupees } from '@/core/utils/number-format';
 import { useNotificationStore } from '@/features/notification/notification-store';
 import { isSuccess } from '@/types/api';
-import type { Wallet, WalletCharge, WalletPayment, WalletTrip } from '@/types/wallet';
+import type {
+  Wallet,
+  WalletCharge,
+  WalletPayment,
+  WalletRefund,
+  WalletTrip,
+} from '@/types/wallet';
+import { TruckLoader } from '@/components/truck-loader';
+import { themed } from '@/core/theme/themed';
 
-type Tab = 'trips' | 'payments' | 'charges';
+type Tab = 'all' | 'trips' | 'payments' | 'charges' | 'refunds';
 
-type Row = WalletTrip | WalletPayment | WalletCharge;
-
-const isPayment = (item: Row): item is WalletPayment => 'mode' in item;
-const isCharge = (item: Row): item is WalletCharge => 'cancelledBy' in item;
+type Row =
+  | { kind: 'trip'; key: string; at: number; trip: WalletTrip }
+  | { kind: 'payment'; key: string; at: number; payment: WalletPayment }
+  | { kind: 'charge'; key: string; at: number; charge: WalletCharge }
+  | { kind: 'refund'; key: string; at: number; refund: WalletRefund };
 
 const timeOf = (iso?: string): number => {
   const t = iso ? Date.parse(iso) : NaN;
   return Number.isNaN(t) ? 0 : t;
 };
 
-/**
- * The Trips tab is the wallet's running story: what each trip added (+, green)
- * and each cancel penalty took off (-, red), newest first, so a -₹500 shows
- * right where the driver looks first rather than only under Charges.
- */
-const tripsAndCharges = (wallet: Wallet | null): Row[] =>
-  [...(wallet?.trips ?? []), ...(wallet?.charges ?? [])].sort(
-    (a, b) =>
-      timeOf(isCharge(b) ? b.chargedAtIso : (b as WalletTrip).deliveredAtIso) -
-      timeOf(isCharge(a) ? a.chargedAtIso : (a as WalletTrip).deliveredAtIso),
-  );
+const tripRows = (w: Wallet | null): Row[] =>
+  (w?.trips ?? []).map((trip, i) => ({
+    kind: 'trip',
+    key: `trip-${trip.tripId ?? i}`,
+    at: timeOf(trip.deliveredAtIso),
+    trip,
+  }));
+const paymentRows = (w: Wallet | null): Row[] =>
+  (w?.payments ?? []).map((payment, i) => ({
+    kind: 'payment',
+    key: `payment-${payment.id ?? i}`,
+    at: timeOf(payment.paidAtIso),
+    payment,
+  }));
+const chargeRows = (w: Wallet | null): Row[] =>
+  (w?.charges ?? []).map((charge, i) => ({
+    kind: 'charge',
+    key: `charge-${charge.id ?? i}`,
+    at: timeOf(charge.chargedAtIso),
+    charge,
+  }));
+const refundRows = (w: Wallet | null): Row[] =>
+  (w?.refunds ?? []).map((refund, i) => ({
+    kind: 'refund',
+    key: `refund-${refund.id ?? i}`,
+    at: timeOf(refund.refundedAtIso),
+    refund,
+  }));
+
+/** Each tab's rows. All is every entry, newest first, like a bank statement. */
+const rowsFor = (tab: Tab, w: Wallet | null): Row[] => {
+  switch (tab) {
+    case 'trips':
+      return tripRows(w);
+    case 'payments':
+      return paymentRows(w);
+    case 'charges':
+      return chargeRows(w);
+    case 'refunds':
+      return refundRows(w);
+    default:
+      return [...tripRows(w), ...paymentRows(w), ...chargeRows(w), ...refundRows(w)].sort(
+        (a, b) => b.at - a.at,
+      );
+  }
+};
+
+const TABS: { key: Tab; title: () => string }[] = [
+  { key: 'all', title: () => Strings.walletTabAll },
+  { key: 'trips', title: () => Strings.walletTabTrips },
+  { key: 'payments', title: () => Strings.walletTabPayments },
+  { key: 'charges', title: () => Strings.walletTabCharges },
+  { key: 'refunds', title: () => Strings.walletTabRefunds },
+];
+
+const EMPTY_TEXT: Record<Tab, () => string> = {
+  all: () => Strings.walletNoEntries,
+  trips: () => Strings.walletNoTrips,
+  payments: () => Strings.walletNoPayments,
+  charges: () => Strings.walletNoCharges,
+  refunds: () => Strings.walletNoRefunds,
+};
 
 export default function WalletScreen() {
   const router = useRouter();
@@ -63,7 +127,7 @@ export default function WalletScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<Tab>('trips');
+  const [tab, setTab] = useState<Tab>('all');
   const notificationCount = useNotificationStore((s) => s.notificationCount);
 
   const load = useCallback(async () => {
@@ -92,12 +156,7 @@ export default function WalletScreen() {
   };
 
   const summary = wallet?.summary;
-  const rows: Row[] =
-    tab === 'trips'
-      ? tripsAndCharges(wallet)
-      : tab === 'payments'
-        ? (wallet?.payments ?? [])
-        : (wallet?.charges ?? []);
+  const rows = rowsFor(tab, wallet);
   const balance = summary?.balance ?? 0;
   const owes = balance < 0;
 
@@ -117,7 +176,7 @@ export default function WalletScreen() {
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={AppColors.primary} />
+          <TruckLoader />
         </View>
       ) : failed && !wallet ? (
         <View style={styles.center}>
@@ -135,13 +194,12 @@ export default function WalletScreen() {
       ) : (
         <FlatList
           data={rows}
-          keyExtractor={(item, index) =>
-            (isPayment(item) || isCharge(item) ? item.id : item.tripId) ?? String(index)
-          }
+          keyExtractor={(item) => item.key}
           contentContainerStyle={styles.listContent}
           refreshControl={
             <RefreshControl
-              refreshing={refreshing}
+              // The speedometer shows the refresh, not the round spinner.
+              refreshing={false}
               onRefresh={refresh}
               colors={[AppColors.primary]}
             />
@@ -168,54 +226,55 @@ export default function WalletScreen() {
                     value={summary?.totalCharges ?? 0}
                     prefix={(summary?.totalCharges ?? 0) > 0 ? '-' : ''}
                   />
+                  {(summary?.totalRefunds ?? 0) > 0 ? (
+                    <>
+                      <View style={styles.cardDivider} />
+                      <Figure
+                        label={Strings.walletRefunds}
+                        value={summary?.totalRefunds ?? 0}
+                        prefix="+"
+                      />
+                    </>
+                  ) : null}
                 </View>
                 <Text style={styles.cardTrips}>
                   {`${Strings.walletTrips}: ${summary?.tripCount ?? 0}`}
                 </Text>
               </View>
 
+              {/* All five tabs share the width; a long label shrinks to fit. */}
               <View style={styles.tabs}>
-                <TabButton
-                  title={Strings.walletTabTrips}
-                  active={tab === 'trips'}
-                  onPress={() => setTab('trips')}
-                />
-                <TabButton
-                  title={Strings.walletTabPayments}
-                  active={tab === 'payments'}
-                  onPress={() => setTab('payments')}
-                />
-                <TabButton
-                  title={Strings.walletTabCharges}
-                  active={tab === 'charges'}
-                  onPress={() => setTab('charges')}
-                />
+                {TABS.map((t) => (
+                  <TabButton
+                    key={t.key}
+                    title={t.title()}
+                    active={tab === t.key}
+                    onPress={() => setTab(t.key)}
+                  />
+                ))}
               </View>
             </>
           }
           ListEmptyComponent={
-            <Text style={styles.emptyRow}>
-              {tab === 'trips'
-                ? Strings.walletNoTrips
-                : tab === 'payments'
-                  ? Strings.walletNoPayments
-                  : Strings.walletNoCharges}
-            </Text>
+            <Text style={styles.emptyRow}>{EMPTY_TEXT[tab]()}</Text>
           }
-          renderItem={({ item }) =>
-            isCharge(item) ? (
-              <ChargeRow
-                charge={item}
-                onPress={() => item.tripId && router.push(`/trip/${item.tripId}`)}
-              />
-            ) : isPayment(item) ? (
-              <PaymentRow payment={item} />
-            ) : (
-              <TripRow trip={item} onPress={() => item.tripId && router.push(`/trip/${item.tripId}`)} />
-            )
-          }
+          renderItem={({ item }) => {
+            const openTrip = (tripId?: string) => tripId && router.push(`/trip/${tripId}`);
+            switch (item.kind) {
+              case 'charge':
+                return <ChargeRow charge={item.charge} onPress={() => openTrip(item.charge.tripId)} />;
+              case 'refund':
+                return <RefundRow refund={item.refund} onPress={() => openTrip(item.refund.tripId)} />;
+              case 'payment':
+                return <PaymentRow payment={item.payment} />;
+              default:
+                return <TripRow trip={item.trip} onPress={() => openTrip(item.trip.tripId)} />;
+            }
+          }}
         />
       )}
+
+      {refreshing ? <TruckLoader fill veil /> : null}
 
       <Sidebar visible={drawerOpen} onClose={() => setDrawerOpen(false)} />
     </View>
@@ -225,7 +284,9 @@ export default function WalletScreen() {
 function Figure({ label, value, prefix = '' }: { label: string; value: number; prefix?: string }) {
   return (
     <View style={styles.figure}>
-      <Text style={styles.figureLabel} numberOfLines={1}>{label}</Text>
+      <Text style={styles.figureLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+        {label}
+      </Text>
       <Text style={styles.figureValue} numberOfLines={1} adjustsFontSizeToFit>
         {`${prefix}${formatRupees(value)}`}
       </Text>
@@ -236,8 +297,35 @@ function Figure({ label, value, prefix = '' }: { label: string; value: number; p
 function TabButton({ title, active, onPress }: { title: string; active: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={[styles.tab, active && styles.tabActive]}>
-      <Text style={[styles.tabText, active && styles.tabTextActive]}>{title}</Text>
+      <Text
+        style={[styles.tabText, active && styles.tabTextActive]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}
+      >
+        {title}
+      </Text>
     </Pressable>
+  );
+}
+
+/** What each kind of entry looks like at a glance: icon and its colours. */
+// Each kind has its own colour, so a refund never looks like a trip:
+// trip green, payment blue, charge red, refund purple.
+const ROW_ICONS = () => ({
+  trip: { name: 'truck-check', color: AppColors.success500, bg: AppColors.success50 },
+  cash: { name: 'hand-coin', color: AppColors.primary, bg: Primary.c100 },
+  upi: { name: 'bank-transfer', color: AppColors.primary, bg: Primary.c100 },
+  charge: { name: 'truck-remove', color: AppColors.error500, bg: tc('#FEF3F2') },
+  refund: { name: 'cash-refund', color: '#7A5AF8', bg: tc('#F4F3FF') },
+} as const);
+
+function RowIcon({ kind }: { kind: keyof ReturnType<typeof ROW_ICONS> }) {
+  const icon = ROW_ICONS()[kind];
+  return (
+    <View style={[styles.rowIcon, { backgroundColor: icon.bg }]}>
+      <MaterialCommunityIcons name={icon.name} size={22} color={icon.color} />
+    </View>
   );
 }
 
@@ -245,6 +333,7 @@ function TripRow({ trip, onPress }: { trip: WalletTrip; onPress: () => void }) {
   const route = [trip.pickup, trip.delivery].filter(Boolean).join(' → ');
   return (
     <Pressable onPress={onPress} style={styles.row}>
+      <RowIcon kind="trip" />
       <View style={styles.rowMain}>
         <Text style={styles.rowTitle}>
           {`${Strings.trip}: #${trip.driverTripNumber ?? ''}`}
@@ -261,6 +350,7 @@ function TripRow({ trip, onPress }: { trip: WalletTrip; onPress: () => void }) {
 function PaymentRow({ payment }: { payment: WalletPayment }) {
   return (
     <View style={styles.row}>
+      <RowIcon kind={payment.mode === 'upi' ? 'upi' : 'cash'} />
       <View style={styles.rowMain}>
         <Text style={styles.rowTitle}>
           {payment.mode === 'upi' ? Strings.walletModeUpi : Strings.walletModeCash}
@@ -283,6 +373,7 @@ function ChargeRow({ charge, onPress }: { charge: WalletCharge; onPress: () => v
     .join('  ·  ');
   return (
     <Pressable onPress={onPress} disabled={!charge.tripId} style={styles.row}>
+      <RowIcon kind="charge" />
       <View style={styles.rowMain}>
         <Text style={styles.rowTitle}>{Strings.walletChargeTitle}</Text>
         {trip ? <Text style={styles.rowSub}>{trip}</Text> : null}
@@ -297,7 +388,34 @@ function ChargeRow({ charge, onPress }: { charge: WalletCharge; onPress: () => v
   );
 }
 
-const styles = StyleSheet.create({
+/** A charge the office gave back: plus, in green, with the trip it was for. */
+function RefundRow({ refund, onPress }: { refund: WalletRefund; onPress: () => void }) {
+  const trip = [
+    refund.driverTripNumber != null ? `${Strings.trip}: #${refund.driverTripNumber}` : '',
+    refund.orderNumber ?? '',
+  ]
+    .filter(Boolean)
+    .join('  ·  ');
+  return (
+    <Pressable onPress={onPress} disabled={!refund.tripId} style={styles.row}>
+      <RowIcon kind="refund" />
+      <View style={styles.rowMain}>
+        <Text style={styles.rowTitle}>{Strings.walletRefundTitle}</Text>
+        {trip ? <Text style={styles.rowSub}>{trip}</Text> : null}
+        {refund.chargeAmount > 0 ? (
+          <Text style={styles.rowSub}>
+            {Strings.walletRefundOf.replace('{amount}', formatRupees(refund.chargeAmount))}
+          </Text>
+        ) : null}
+        {refund.reason ? <Text style={styles.rowSub} numberOfLines={2}>{refund.reason}</Text> : null}
+        {refund.refundedAt ? <Text style={styles.rowDate}>{refund.refundedAt}</Text> : null}
+      </View>
+      <Text style={styles.rowAmountIn}>{`+${formatRupees(refund.amount)}`}</Text>
+    </Pressable>
+  );
+}
+
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: AppColors.white },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   empty: { ...Typography.body1.regular, color: TextShade.c700, textAlign: 'center' },
@@ -349,9 +467,16 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: Primary.c100,
   },
-  tab: { flex: 1, height: 40, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  tab: {
+    flex: 1,
+    height: 40,
+    paddingHorizontal: 3,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   tabActive: { backgroundColor: AppColors.white },
-  tabText: { ...Typography.button2.extraBold, color: TextShade.c600 },
+  tabText: { ...Typography.button2.extraBold, fontSize: 13, letterSpacing: 0, color: TextShade.c600 },
   tabTextActive: { color: AppColors.primary },
   emptyRow: { ...Typography.body2.regular, color: TextShade.c600, textAlign: 'center', marginTop: 32 },
   row: {
@@ -361,6 +486,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: TextShade.c300,
   },
+  rowIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
   rowMain: { flex: 1, paddingRight: 12 },
   rowTitle: { ...Typography.subtitle2.extraBold, color: AppColors.text },
   rowSub: { ...Typography.body2.regular, color: TextShade.c700, marginTop: 3 },
@@ -368,4 +501,4 @@ const styles = StyleSheet.create({
   rowAmountIn: { ...Typography.subtitle2.extraBold, color: AppColors.success500 },
   rowAmountOut: { ...Typography.subtitle2.extraBold, color: AppColors.error500 },
   rowAmountPaid: { ...Typography.subtitle2.extraBold, color: AppColors.primary },
-});
+}));

@@ -14,12 +14,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { Images } from '@/core/constants/assets';
-import { AppColors, Primary, TextShade } from '@/core/constants/colors';
+import { AppColors, Primary, TextShade, ttc } from '@/core/constants/colors';
 import { TripStatusNumber } from '@/core/constants/enums';
 import { Strings } from '@/core/constants/strings';
+import { themed } from '@/core/theme/themed';
 
-const ACTIVE_COLOR = '#1E4E62';
-const INACTIVE_COLOR = '#9E9E9E';
+const ACTIVE_COLOR = () => ttc('#1E4E62');
+const INACTIVE_COLOR = () => ttc('#9E9E9E');
 
 interface Props {
   /** 1 assigned · 2 accepted · 3 pickup · 4 in transit · 5 delivered. */
@@ -86,7 +87,7 @@ function Node({
         numberOfLines={1}
         style={[
           styles.nodeLabel,
-          { color: active ? ACTIVE_COLOR : INACTIVE_COLOR },
+          { color: active ? ACTIVE_COLOR() : INACTIVE_COLOR() },
           align === 'start' && styles.labelStart,
           align === 'end' && styles.labelEnd,
         ]}
@@ -127,7 +128,7 @@ function DashedLine({ color }: { color: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -155,4 +156,4 @@ const styles = StyleSheet.create({
   },
   dashRow: { flex: 1, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
   dash: { width: 4, height: 2, marginRight: 3 },
-});
+}));

@@ -5,12 +5,18 @@
  * Each row is a card whose icon says what kind of notice it is — a new trip,
  * a weight change that re-priced a trip, or a wallet payment — grouped by day
  * like the trip lists.
+ *
+ * Deleting: the bin on a card deletes that one; a long-press starts selection
+ * (tap more cards, or Select all) and the bin up top deletes those; Delete all
+ * empties the list. Every delete asks first.
  */
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  BackHandler,
   FlatList,
   Pressable,
   RefreshControl,
@@ -21,12 +27,15 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppBar } from '@/components/app-bar';
-import { AppColors, Primary, TextShade } from '@/core/constants/colors';
+import { AppColors, Primary, TextShade, tc } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { DayHeading, EmptyTrips, headingFor, timeOf } from '@/features/history/trip-card';
 import { useNotificationStore } from '@/features/notification/notification-store';
 import type { NotificationDoc } from '@/types/notification';
+import { TruckLoader } from '@/components/truck-loader';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { themed } from '@/core/theme/themed';
 
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
 
@@ -47,11 +56,18 @@ function lookOf(item: NotificationDoc): Look {
         background: AppColors.success50,
         heading: heading ?? '',
       };
+    case 'off-duty':
+      return {
+        icon: 'bell-ring-outline',
+        color: '#B54708',
+        background: tc('#FFFAEB'),
+        heading: heading ?? '',
+      };
     case 'trip-weight-changed':
       return {
         icon: 'scale-balance',
         color: '#B54708',
-        background: '#FFFAEB',
+        background: tc('#FFFAEB'),
         heading: heading ?? '',
       };
     default:
@@ -70,8 +86,23 @@ export default function NotificationsScreen() {
   const isLoading = useNotificationStore((s) => s.isLoading);
   const hasNextPage = useNotificationStore((s) => s.hasNextPage);
   const notifications = useNotificationStore((s) => s.notificationList);
-  const unread = useNotificationStore((s) => s.notificationCount);
   const [refreshing, setRefreshing] = useState(false);
+  /** Selection mode (after a long-press): the ids ticked. */
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  /** What the open confirm dialog will delete. */
+  const [confirm, setConfirm] = useState<{ kind: 'one' | 'some' | 'all'; ids: string[] } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const selecting = selected != null;
+
+  // Android back leaves selection first, like a gallery app.
+  useEffect(() => {
+    if (!selecting) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSelected(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [selecting]);
 
   useEffect(() => {
     // Start from a clean page 1 each visit, so a notification cleared or read
@@ -91,12 +122,48 @@ export default function NotificationsScreen() {
     setRefreshing(false);
   };
 
+  const toggle = (id?: string) => {
+    if (!id) return;
+    setSelected((prev) => {
+      const next = new Set(prev ?? []);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allIds = notifications.map((n) => n.id).filter((id): id is string => !!id);
+  const allSelected = selecting && allIds.length > 0 && allIds.every((id) => selected!.has(id));
+
+  const runDelete = async () => {
+    if (!confirm) return;
+    const { kind, ids } = confirm;
+    setConfirm(null);
+    setDeleting(true);
+    let ok = true;
+    if (kind === 'all') {
+      await useNotificationStore.getState().clearAll();
+    } else {
+      ok = await useNotificationStore.getState().deleteMany(ids);
+    }
+    setDeleting(false);
+    setSelected(null);
+    if (!ok) Alert.alert(Strings.notificationDeleteFailed);
+  };
+
   const open = (item: NotificationDoc) => {
+    if (selecting) {
+      toggle(item.id);
+      return;
+    }
     if (!item.hasClicked && item.id) {
       void useNotificationStore.getState().markClicked(item.id);
     }
     if (item.metadata?.type === 'wallet-payment') {
       router.push('/wallet');
+    } else if (item.metadata?.type === 'off-duty') {
+      // The duty switch is on the dashboard.
+      router.replace('/dashboard');
     } else if (item.tripId) {
       router.push(`/trip/${item.tripId}`);
     }
@@ -106,24 +173,63 @@ export default function NotificationsScreen() {
 
   return (
     <View style={styles.screen}>
-      <AppBar
-        title={Strings.notification}
-        leading="back"
-        onLeadingPress={() => router.back()}
-        variant="white"
-        actions={
-          unread > 0 ? (
-            <Pressable
-              onPress={() => void useNotificationStore.getState().clearAll()}
-              hitSlop={8}
-              style={({ pressed }) => [styles.clearAll, pressed && styles.clearAllPressed]}
-            >
-              <MaterialCommunityIcons name="check-all" size={16} color={AppColors.primary} />
-              <Text style={styles.clearAllText}>{Strings.clearAll}</Text>
-            </Pressable>
-          ) : null
-        }
-      />
+      {selecting ? (
+        <AppBar
+          title={Strings.notificationSelected.replace('{count}', String(selected!.size))}
+          leading="back"
+          onLeadingPress={() => setSelected(null)}
+          variant="white"
+          actions={
+            <View style={styles.selectActions}>
+              <Pressable
+                onPress={() => setSelected(allSelected ? new Set() : new Set(allIds))}
+                hitSlop={8}
+                style={styles.iconAction}
+                accessibilityLabel={Strings.notificationSelectAll}
+              >
+                <MaterialCommunityIcons
+                  name={allSelected ? 'checkbox-multiple-marked' : 'checkbox-multiple-blank-outline'}
+                  size={22}
+                  color={AppColors.primary}
+                />
+              </Pressable>
+              <Pressable
+                onPress={() =>
+                  selected!.size > 0 && setConfirm({ kind: 'some', ids: [...selected!] })
+                }
+                disabled={selected!.size === 0}
+                hitSlop={8}
+                style={styles.iconAction}
+              >
+                <MaterialCommunityIcons
+                  name="trash-can-outline"
+                  size={22}
+                  color={selected!.size ? AppColors.error500 : TextShade.c300}
+                />
+              </Pressable>
+            </View>
+          }
+        />
+      ) : (
+        <AppBar
+          title={Strings.notification}
+          leading="back"
+          onLeadingPress={() => router.back()}
+          variant="white"
+          actions={
+            notifications.length > 0 ? (
+              <Pressable
+                onPress={() => setConfirm({ kind: 'all', ids: [] })}
+                hitSlop={8}
+                style={({ pressed }) => [styles.clearAll, pressed && styles.clearAllPressed]}
+              >
+                <MaterialCommunityIcons name="trash-can-outline" size={16} color={AppColors.error500} />
+                <Text style={styles.clearAllText}>{Strings.notificationDeleteAll}</Text>
+              </Pressable>
+            ) : null
+          }
+        />
+      )}
 
       <FlatList
         data={notifications}
@@ -131,9 +237,16 @@ export default function NotificationsScreen() {
         contentContainerStyle={[styles.list, { paddingBottom: 24 + insets.bottom }]}
         onEndReached={() => void useNotificationStore.getState().getNotifications()}
         onEndReachedThreshold={0.4}
+        ListHeaderComponent={
+          notifications.length > 1 && !selecting ? (
+            <Text style={styles.hint}>{Strings.notificationSelectHint}</Text>
+          ) : null
+        }
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
+            // The speedometer below shows the refresh, not the round spinner.
+            refreshing={false}
+            enabled={!selecting}
             onRefresh={() => void refresh()}
             colors={[AppColors.primary]}
             tintColor={AppColors.primary}
@@ -142,10 +255,6 @@ export default function NotificationsScreen() {
         ListEmptyComponent={
           isEmpty ? (
             <EmptyTrips icon="bell-sleep-outline" message={Strings.notificationsEmpty} />
-          ) : isLoading && !refreshing ? (
-            <View style={styles.center}>
-              <ActivityIndicator size="large" color={AppColors.primary} />
-            </View>
           ) : null
         }
         ListFooterComponent={
@@ -160,33 +269,92 @@ export default function NotificationsScreen() {
           return (
             <>
               {heading ? <DayHeading label={heading} /> : null}
-              <NotificationCard item={item} onPress={() => open(item)} />
+              <NotificationCard
+                item={item}
+                selecting={selecting}
+                checked={!!item.id && !!selected?.has(item.id)}
+                onPress={() => open(item)}
+                onLongPress={() => {
+                  if (!item.id) return;
+                  setSelected((prev) => new Set([...(prev ?? []), item.id!]));
+                }}
+                onDelete={() => item.id && setConfirm({ kind: 'one', ids: [item.id] })}
+              />
             </>
           );
         }}
+      />
+
+      {refreshing || deleting ? (
+        <TruckLoader fill veil />
+      ) : !isEmpty && isLoading && notifications.length === 0 ? (
+        <TruckLoader fill />
+      ) : null}
+
+      <ConfirmDialog
+        visible={confirm != null}
+        title={
+          confirm?.kind === 'all'
+            ? Strings.notificationDeleteAllTitle
+            : confirm?.kind === 'some'
+              ? Strings.notificationDeleteSomeTitle.replace('{count}', String(confirm.ids.length))
+              : Strings.notificationDeleteOneTitle
+        }
+        message={Strings.notificationDeleteMessage}
+        confirmLabel={Strings.notificationDeleteConfirm}
+        onConfirm={() => void runDelete()}
+        onCancel={() => setConfirm(null)}
       />
     </View>
   );
 }
 
-function NotificationCard({ item, onPress }: { item: NotificationDoc; onPress: () => void }) {
+function NotificationCard({
+  item,
+  selecting,
+  checked,
+  onPress,
+  onLongPress,
+  onDelete,
+}: {
+  item: NotificationDoc;
+  selecting: boolean;
+  checked: boolean;
+  onPress: () => void;
+  onLongPress: () => void;
+  onDelete: () => void;
+}) {
   const look = lookOf(item);
   const unread = !item.hasClicked;
   const time = timeOf(item.createdAtIso) ?? item.createdAt;
-  const tappable = item.metadata?.type === 'wallet-payment' || !!item.tripId;
+  const tappable =
+    item.metadata?.type === 'wallet-payment' || item.metadata?.type === 'off-duty' || !!item.tripId;
 
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={350}
       style={({ pressed }) => [
         styles.card,
         unread && styles.cardUnread,
+        checked && styles.cardChecked,
         pressed && styles.cardPressed,
       ]}
     >
-      <View style={[styles.iconTile, { backgroundColor: look.background }]}>
-        <MaterialCommunityIcons name={look.icon} size={22} color={look.color} />
-      </View>
+      {selecting ? (
+        <View style={styles.checkTile}>
+          <MaterialCommunityIcons
+            name={checked ? 'checkbox-marked-circle' : 'checkbox-blank-circle-outline'}
+            size={28}
+            color={checked ? AppColors.primary : TextShade.c400}
+          />
+        </View>
+      ) : (
+        <View style={[styles.iconTile, { backgroundColor: look.background }]}>
+          <MaterialCommunityIcons name={look.icon} size={22} color={look.color} />
+        </View>
+      )}
 
       <View style={styles.content}>
         <View style={styles.headRow}>
@@ -214,19 +382,26 @@ function NotificationCard({ item, onPress }: { item: NotificationDoc; onPress: (
         </View>
       </View>
 
-      {tappable ? (
-        <MaterialCommunityIcons
-          name="chevron-right"
-          size={20}
-          color={TextShade.c400}
-          style={styles.chevron}
-        />
-      ) : null}
+      {selecting ? null : (
+        <View style={styles.side}>
+          <Pressable
+            onPress={onDelete}
+            hitSlop={10}
+            style={({ pressed }) => [styles.deleteBtn, pressed && styles.deleteBtnPressed]}
+            accessibilityLabel={Strings.notificationDeleteConfirm}
+          >
+            <MaterialCommunityIcons name="trash-can-outline" size={18} color={TextShade.c500} />
+          </Pressable>
+          {tappable ? (
+            <MaterialCommunityIcons name="chevron-right" size={20} color={TextShade.c400} />
+          ) : null}
+        </View>
+      )}
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: '#F7F9FA' },
   clearAll: {
     flexDirection: 'row',
@@ -297,5 +472,12 @@ const styles = StyleSheet.create({
     backgroundColor: Primary.c100,
     overflow: 'hidden',
   },
-  chevron: { alignSelf: 'center', marginLeft: 4 },
-});
+  side: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'space-between', marginLeft: 4 },
+  deleteBtn: { padding: 4, borderRadius: 999 },
+  deleteBtnPressed: { backgroundColor: '#FEF3F2' },
+  cardChecked: { borderColor: AppColors.primary, backgroundColor: Primary.c100 },
+  checkTile: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  selectActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  iconAction: { padding: 6 },
+  hint: { ...Typography.caption.regular, color: TextShade.c500, textAlign: 'center', marginVertical: 6 },
+}));

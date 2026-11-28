@@ -18,6 +18,8 @@ import {
   onRegistrationDecision,
 } from '@/core/services/notification-manager';
 import { useLanguageStore } from '@/core/i18n/language';
+import { surfaceOf } from '@/core/constants/colors';
+import { syncNativeTheme, useThemeStore } from '@/core/theme/theme';
 import { useAppFonts } from '@/core/theme/use-app-fonts';
 import { RegistrationOutcomeHost } from '@/features/auth/registration-outcome-host';
 import { useRegistrationStore } from '@/features/auth/registration-store';
@@ -29,6 +31,7 @@ import { OfferCheer } from '@/features/job/offer-cheer';
 // which it may do in a process that never mounts a screen. Hence a bare import
 // at module scope rather than a lazy one inside the trip screen.
 import '@/core/services/location-tracker';
+import { themed } from '@/core/theme/themed';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -57,6 +60,10 @@ if (Platform.OS !== 'web') {
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useAppFonts();
   const language = useLanguageStore((s) => s.language);
+  // Light / dark (core/theme/theme.ts). Part of every key below, like the
+  // language: a switch redraws each screen and overlay in the new colours.
+  const scheme = useThemeStore((s) => s.scheme);
+  const look = `${language}-${scheme}`;
 
   // Hide the native splash only after the first frame has laid out; hiding it
   // as soon as fonts resolve leaves a black gap before React paints.
@@ -81,14 +88,17 @@ export default function RootLayout() {
   // navigation between them.
   useEffect(() => Dispatch.start(), []);
 
+  // Android's own parts (default text, keyboard) follow the saved choice.
+  useEffect(() => syncNativeTheme(), []);
+
   if (!fontsLoaded && !fontError) return null;
 
   return (
     <GestureHandlerRootView style={styles.root} onLayout={onLayoutRootView}>
       <KeyboardProvider>
         <SafeAreaProvider>
-          {/* Every surface is light, so status-bar glyphs must be dark. */}
-          <StatusBar style="dark" />
+          {/* Dark glyphs on the light pages, light ones at night. */}
+          <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
           {/*
             Every screen's content is keyed on the language (LanguageScope), so
             switching redraws copy read through Strings — which the React
@@ -99,7 +109,7 @@ export default function RootLayout() {
             lives in stores.
           */}
           <Stack
-            screenOptions={{ headerShown: false }}
+            screenOptions={{ headerShown: false, contentStyle: { backgroundColor: surfaceOf(scheme) } }}
             screenLayout={({ children }) => <LanguageScope>{children}</LanguageScope>}
           >
             <Stack.Screen name="index" />
@@ -121,39 +131,40 @@ export default function RootLayout() {
           {/* Above the Stack, so the registration popup belongs to the app
               rather than to whichever screen happened to raise it — one copy,
               outliving the navigation between them. */}
-          <RegistrationOutcomeHost key={`registration-${language}`} />
+          <RegistrationOutcomeHost key={`registration-${look}`} />
 
           {/* Rendered as a sibling of the whole stack so it covers every
               screen, including modals, and is not unmounted by navigation. */}
-          <JobOfferOverlay key={`job-offer-${language}`} />
+          <JobOfferOverlay key={`job-offer-${look}`} />
 
           {/* After the overlay, so its congratulations / "take the next one"
               draws over a following offer card rather than under it. */}
-          <OfferCheer key={`offer-cheer-${language}`} />
+          <OfferCheer key={`offer-cheer-${look}`} />
 
           {/* "Location is off", from the duty toggle or from dispatch taking
               the driver off duty. */}
-          <LocationOffDialog key={`location-off-${language}`} />
+          <LocationOffDialog key={`location-off-${look}`} />
 
           {/* Play's prominent disclosure, before every location prompt. */}
-          <LocationDisclosureHost key={`location-disclosure-${language}`} />
+          <LocationDisclosureHost key={`location-disclosure-${look}`} />
 
           {/* Over every screen. The offer card is a Modal, so it draws its own. */}
-          <NetworkBanner key={`network-${language}`} />
+          <NetworkBanner key={`network-${look}`} />
 
           {/* Last, so it sits over everything above, offers included: while a
               newer version is on the store this build may not be used. */}
-          <UpdateGate key={`update-${language}`} />
+          <UpdateGate key={`update-${look}`} />
         </SafeAreaProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
 
-/** Remounts a screen's content when the language changes; see RootLayout. */
+/** Remounts a screen's content when the language or light/dark changes; see RootLayout. */
 function LanguageScope({ children }: { children: ReactNode }) {
   const language = useLanguageStore((s) => s.language);
-  return <Fragment key={language}>{children}</Fragment>;
+  const scheme = useThemeStore((s) => s.scheme);
+  return <Fragment key={`${language}-${scheme}`}>{children}</Fragment>;
 }
 
-const styles = StyleSheet.create({ root: { flex: 1 } });
+const styles = themed(() => ({ root: { flex: 1 } }));

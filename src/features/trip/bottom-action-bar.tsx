@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppColors, Primary } from '@/core/constants/colors';
 import { PrimaryButton } from '@/core/constants/buttons';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   /** The outlined (secondary) action. Omit for a single-button bar. */
@@ -43,7 +44,7 @@ export function BottomActionBar({ secondary, primary }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: {
     backgroundColor: AppColors.white,
     borderTopLeftRadius: 16,
@@ -74,4 +75,4 @@ const styles = StyleSheet.create({
     ...PrimaryButton.shape,
   },
   primaryText: { ...PrimaryButton.label },
-});
+}));

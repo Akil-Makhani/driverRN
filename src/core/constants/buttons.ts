@@ -10,13 +10,18 @@
 import { AppColors } from '@/core/constants/colors';
 import { Typography } from '@/core/constants/typography';
 
+/** Getters, so each read has the current light/dark colours. */
 export const PrimaryButton = {
-  shape: {
-    height: 50,
-    borderRadius: 8,
-    backgroundColor: AppColors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
+  get shape() {
+    return {
+      height: 50,
+      borderRadius: 8,
+      backgroundColor: AppColors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    } as const;
   },
-  label: { ...Typography.button2.extraBold, color: AppColors.white },
-} as const;
+  get label() {
+    return { ...Typography.button2.extraBold, color: AppColors.white } as const;
+  },
+};

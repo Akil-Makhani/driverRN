@@ -5,12 +5,13 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AppColors, Primary, TextShade } from '@/core/constants/colors';
+import { AppColors, Primary, TextShade, tc } from '@/core/constants/colors';
 import { TripStatusNumber } from '@/core/constants/enums';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { formatKm, formatRupees } from '@/core/utils/number-format';
 import type { RejectedJob, TripDoc } from '@/types/history';
+import { themed } from '@/core/theme/themed';
 
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
 
@@ -22,7 +23,7 @@ interface StatusLook {
 }
 
 const AMBER = '#B54708';
-const AMBER_BG = '#FFFAEB';
+const AMBER_BG = () => tc('#FFFAEB');
 
 /**
  * The trip's stage in the app's language. The server's `state.label` is
@@ -34,7 +35,7 @@ function statusLook(trip: TripDoc, cancelled: boolean): StatusLook {
       label: Strings.statusCancelled,
       icon: 'close-circle-outline',
       color: AppColors.error600,
-      background: '#FEF3F2',
+      background: tc('#FEF3F2'),
     };
   }
   switch (trip.statusNumber) {
@@ -50,14 +51,14 @@ function statusLook(trip: TripDoc, cancelled: boolean): StatusLook {
         label: Strings.statusInTransit,
         icon: 'truck-fast-outline',
         color: AMBER,
-        background: AMBER_BG,
+        background: AMBER_BG(),
       };
     case TripStatusNumber.pickup:
       return {
         label: Strings.statusPickup,
         icon: 'package-variant',
         color: AMBER,
-        background: AMBER_BG,
+        background: AMBER_BG(),
       };
     case TripStatusNumber.accepted:
       return {
@@ -223,8 +224,8 @@ export function TripCard({
   );
 }
 
-const GREY = TextShade.c600;
-const GREY_BG = TextShade.c100;
+const GREY = () => TextShade.c600;
+const GREY_BG = () => TextShade.c100;
 
 /** Where an offer went from or to: the company, then its city. */
 function placeOf(company?: string, city?: string): string {
@@ -240,15 +241,15 @@ export function RejectedCard({ job }: { job: RejectedJob }) {
   const to = placeOf(job.deliveryAddress, job.deliveryCity);
 
   return (
-    <View style={[styles.card, { borderLeftColor: GREY }]}>
+    <View style={[styles.card, { borderLeftColor: GREY() }]}>
       <View style={styles.topRow}>
-        <View style={[styles.iconCircle, { backgroundColor: GREY_BG }]}>
-          <MaterialCommunityIcons name="hand-back-left-outline" size={22} color={GREY} />
+        <View style={[styles.iconCircle, { backgroundColor: GREY_BG() }]}>
+          <MaterialCommunityIcons name="hand-back-left-outline" size={22} color={GREY()} />
         </View>
         <View style={styles.titleColumn}>
-          <View style={[styles.pill, styles.pillStart, { backgroundColor: GREY_BG }]}>
-            <MaterialCommunityIcons name="close" size={13} color={GREY} />
-            <Text style={[styles.pillText, { color: GREY }]}>{Strings.tabRejected}</Text>
+          <View style={[styles.pill, styles.pillStart, { backgroundColor: GREY_BG() }]}>
+            <MaterialCommunityIcons name="close" size={13} color={GREY()} />
+            <Text style={[styles.pillText, { color: GREY() }]}>{Strings.tabRejected}</Text>
           </View>
           {time ? (
             <View style={styles.meta}>
@@ -314,7 +315,7 @@ export function EmptyTrips({ icon, message }: { icon: IconName; message: string 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   dayHeading: {
     ...Typography.caption.extraBold,
     color: TextShade.c600,
@@ -423,4 +424,4 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   emptyText: { ...Typography.body1.regular, color: TextShade.c700, textAlign: 'center' },
-});
+}));

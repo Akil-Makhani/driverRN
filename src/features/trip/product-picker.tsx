@@ -13,6 +13,7 @@ import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native
 import { AppColors, Primary } from '@/core/constants/colors';
 import { Typography } from '@/core/constants/typography';
 import type { Product } from '@/types/trip';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   value: Product | null | undefined;
@@ -74,7 +75,7 @@ export function ProductPicker({ value, options, onChange, placeholder }: Props) 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   field: {
     height: 40,
     paddingHorizontal: 12,
@@ -113,4 +114,4 @@ const styles = StyleSheet.create({
   },
   optionSelected: { backgroundColor: Primary.c100 },
   optionText: { ...Typography.body1.medium, color: AppColors.primary, flex: 1 },
-});
+}));

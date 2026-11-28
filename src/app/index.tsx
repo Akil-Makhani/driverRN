@@ -25,6 +25,7 @@ import { UserRepository } from '@/core/services/user-repository';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { useRegistrationStore } from '@/features/auth/registration-store';
 import { useDashboardStore } from '@/features/dashboard/dashboard-store';
+import { themed } from '@/core/theme/themed';
 
 /** Login, by way of the language screen on a phone that has not picked one. */
 function loginRoute() {
@@ -166,7 +167,7 @@ export default function SplashScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: {
     flex: 1,
     alignItems: 'center',
@@ -201,4 +202,4 @@ const styles = StyleSheet.create({
   },
   retryText: { ...Typography.button2.extraBold, color: AppColors.white },
   pressed: { opacity: 0.8 },
-});
+}));

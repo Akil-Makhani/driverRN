@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppColors, TextShade } from '@/core/constants/colors';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 export interface OverflowItem {
   title: string;
@@ -129,7 +130,7 @@ export function OverflowMenu({ items, accessibilityLabel }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   dots: { padding: 8 },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.15)' },
   sheet: {
@@ -157,4 +158,4 @@ const styles = StyleSheet.create({
   },
   itemPressed: { backgroundColor: TextShade.c100 },
   itemText: { ...Typography.body1.bold, marginLeft: 12 },
-});
+}));

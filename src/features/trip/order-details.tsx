@@ -8,6 +8,7 @@ import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import type { TripDetailsData } from '@/types/trip';
 import { ProductTable, type ProductRow } from './product-table';
+import { themed } from '@/core/theme/themed';
 
 /** What the customer ordered, plus the vehicle numbers and drop company. */
 export function OrderDetails({ details }: { details: TripDetailsData | null }) {
@@ -90,7 +91,7 @@ function NumberBlock({ label, value }: { label: string; value?: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: { paddingHorizontal: 15 },
   sectionTitle: { ...Typography.body1.extraBold, color: AppColors.text },
   card: {
@@ -142,4 +143,4 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 10,
   },
-});
+}));

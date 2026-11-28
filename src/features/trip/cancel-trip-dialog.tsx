@@ -34,6 +34,7 @@ import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { en } from '@/core/i18n/en';
 import { formatRupees } from '@/core/utils/number-format';
+import { themed } from '@/core/theme/themed';
 
 const REASONS = [
   'cancelReasonVehicle',
@@ -105,8 +106,11 @@ export function CancelTripDialog({ visible, charge, onConfirm, onCancel }: Props
       onCancel={onCancel}
     >
       <ChargeBox charge={charge} />
+      {info?.cancellable ? <LimitNote info={info} /> : null}
       {/* Scrolls on a small phone, so the penalty above and the buttons below stay on screen. */}
-      <ScrollView style={styles.reasonsScroll} keyboardShouldPersistTaps="handled">
+      {/* The dialog's body scrolls as a whole (ActionConfirmDialog), so the
+          reasons need no scroll of their own. */}
+      <View style={styles.reasonsScroll}>
       <View style={styles.reasons}>
         <Text style={styles.prompt}>{Strings.cancelReasonPrompt}</Text>
         {REASONS.map((key) => {
@@ -141,8 +145,72 @@ export function CancelTripDialog({ visible, charge, onConfirm, onCancel }: Props
           />
         )}
       </View>
-      </ScrollView>
+      </View>
     </ActionConfirmDialog>
+  );
+}
+
+/**
+ * Tempo App Setting's cancel limit, when there is one: how many cancels the
+ * driver has left, or that this is the last. Once none are left the server
+ * marks the trip not cancellable and ChargeBox shows its message instead.
+ */
+/** The period word for the limit: today / this month / in total. */
+function limitWhen(info: TripCancelInfo): string {
+  return info.cancelLimitPeriod === 'month'
+    ? Strings.cancelLimitMonth
+    : info.cancelLimitPeriod === 'total'
+      ? Strings.cancelLimitTotal
+      : Strings.cancelLimitToday;
+}
+
+/**
+ * After the cancel went through: how many cancels are left now (the info was
+ * read before it, so one fewer), or null without a limit.
+ */
+export function cancelLimitAfterText(info: TripCancelInfo | null | undefined): string | null {
+  if (!info || info.cancelLimit == null || info.cancelsLeft == null) return null;
+  const left = Math.max(0, info.cancelsLeft - 1);
+  // Counting the one just made.
+  const used = info.cancelLimit - left;
+  const text = left > 0 ? Strings.cancelLimitDone : Strings.cancelLimitUsedUp;
+  return text
+    .split('{when}')
+    .join(limitWhen(info))
+    .replace('{used}', String(used))
+    .replace('{left}', String(left))
+    .replace('{limit}', String(info.cancelLimit));
+}
+
+/** "You can cancel 4 more trips today (limit 5)", or null without a limit. */
+export function cancelLimitText(info: TripCancelInfo | null | undefined): string | null {
+  if (!info || info.cancelLimit == null || info.cancelsLeft == null) return null;
+  const when =
+    info.cancelLimitPeriod === 'month'
+      ? Strings.cancelLimitMonth
+      : info.cancelLimitPeriod === 'total'
+        ? Strings.cancelLimitTotal
+        : Strings.cancelLimitToday;
+  // Left after this one, since the popup is asking about this cancel.
+  return (info.cancelsLeft <= 1 ? Strings.cancelLimitLast : Strings.cancelLimitLeft)
+    .replace('{when}', when)
+    .replace('{left}', String(info.cancelsLeft - 1))
+    .replace('{limit}', String(info.cancelLimit));
+}
+
+function LimitNote({ info }: { info: TripCancelInfo }) {
+  const text = cancelLimitText(info);
+  if (!text) return null;
+  const last = (info.cancelsLeft ?? 0) <= 1;
+  return (
+    <View style={[styles.limitBox, last && styles.limitBoxLast]}>
+      <MaterialCommunityIcons
+        name={last ? 'alert-outline' : 'information-outline'}
+        size={20}
+        color={last ? AppColors.error500 : AppColors.primary}
+      />
+      <Text style={[styles.limitText, last && styles.limitTextLast]}>{text}</Text>
+    </View>
   );
 }
 
@@ -201,7 +269,21 @@ function ChargeBox({ charge }: { charge: CancelInfoState }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
+  limitBox: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: Primary.c100,
+  },
+  limitBoxLast: { backgroundColor: '#FEF3F2' },
+  limitText: { ...Typography.body2.semiBold, color: AppColors.primary, flex: 1 },
+  limitTextLast: { color: AppColors.error600 },
   chargeBox: {
     alignSelf: 'stretch',
     flexDirection: 'row',
@@ -219,7 +301,7 @@ const styles = StyleSheet.create({
   chargeTitle: { ...Typography.h4.extraBold, color: AppColors.error500 },
   chargeWarnText: { ...Typography.body2.semiBold, color: AppColors.error500, flex: 1 },
   chargeNote: { ...Typography.body2.regular, color: TextShade.c700, flexShrink: 1 },
-  reasonsScroll: { alignSelf: 'stretch', maxHeight: 260 },
+  reasonsScroll: { alignSelf: 'stretch' },
   reasons: { alignSelf: 'stretch', marginTop: 14, gap: 6 },
   prompt: { ...Typography.body2.semiBold, color: AppColors.text, marginBottom: 2 },
   option: {
@@ -245,4 +327,4 @@ const styles = StyleSheet.create({
     minHeight: 64,
     textAlignVertical: 'top',
   },
-});
+}));

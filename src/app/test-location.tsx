@@ -29,6 +29,7 @@ import { Typography } from '@/core/constants/typography';
 import { useSession } from '@/core/session';
 import { JobRepository } from '@/core/services/job-repository';
 import { LocationTracker } from '@/core/services/location-tracker';
+import { themed } from '@/core/theme/themed';
 
 /** Matches the server's MAX_TEST_PICKUPS. */
 const MAX_PICKUPS = 10;
@@ -184,7 +185,7 @@ export default function TestLocationScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: AppColors.white },
   content: { padding: 16, gap: 10 },
   note: { ...Typography.body2.semiBold, color: TextShade.c700 },
@@ -224,4 +225,4 @@ const styles = StyleSheet.create({
     color: AppColors.text,
   },
   inputError: { borderColor: AppColors.error500 },
-});
+}));

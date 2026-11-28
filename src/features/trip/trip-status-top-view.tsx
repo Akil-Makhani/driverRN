@@ -6,6 +6,7 @@ import { AppColors, TextShade } from '@/core/constants/colors';
 import { TripStatusNumber } from '@/core/constants/enums';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 /** The green banner explaining what the driver should do next. */
 export function TripStatusTopView({
@@ -64,7 +65,7 @@ function copyFor(status: number): { title: string; subtitle: string } {
   }
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: {
     marginHorizontal: 16,
     marginVertical: 8,
@@ -86,4 +87,4 @@ const styles = StyleSheet.create({
   title: { ...Typography.body1.extraBold, color: AppColors.text, flex: 1 },
   knowMore: { width: 80, height: 24, resizeMode: 'contain' },
   subtitle: { ...Typography.body2.regular, color: TextShade.c800, marginTop: 2 },
-});
+}));

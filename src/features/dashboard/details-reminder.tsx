@@ -24,6 +24,7 @@ import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { localDigits } from '@/core/i18n/language';
 import { useSession } from '@/core/session';
+import { themed } from '@/core/theme/themed';
 
 export function DetailsReminder({ hasTrips }: { hasTrips: boolean }) {
   const router = useRouter();
@@ -100,7 +101,7 @@ export function DetailsReminder({ hasTrips }: { hasTrips: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -161,4 +162,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   sheetButtonText: { ...Typography.button2.extraBold, color: AppColors.white },
-});
+}));

@@ -23,6 +23,7 @@ import { AppColors } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { formatRupees } from '@/core/utils/number-format';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   visible: boolean;
@@ -229,7 +230,7 @@ function Firework({ burst, groundY }: { burst: Burst; groundY: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(4, 18, 32, 0.9)',
@@ -287,4 +288,4 @@ const styles = StyleSheet.create({
     backgroundColor: AppColors.primary,
   },
   doneText: { ...Typography.button2.extraBold, color: AppColors.white },
-});
+}));

@@ -403,6 +403,9 @@ export interface TripDetailsData {
   offeredPayout?: number;
   /** On a cancelled trip: the penalty taken from the wallet for it. */
   cancelCharge?: number;
+  /** How much of that penalty the office refunded, and when (last refund). */
+  cancelChargeRefunded?: number;
+  cancelChargeRefundedAt?: string;
   weightSlips: Attachment[];
   invoices: Attachment[];
   loadingImages: Attachment[];
@@ -443,6 +446,8 @@ export const parseTripDetailsResponse = (j: any): TripDetailsResponse => ({
         driverPayout: num(j.data.driverPayout),
         offeredPayout: num(j.data.offeredPayout),
         cancelCharge: num(j.data.cancelCharge),
+        cancelChargeRefunded: num(j.data.cancelChargeRefunded),
+        cancelChargeRefundedAt: str(j.data.cancelChargeRefundedAt ?? undefined),
         weightSlips: list(j.data.weightSlips, parseAttachment),
         invoices: list(j.data.invoices, parseAttachment),
         loadingImages: list(j.data.loadingImages, parseAttachment),
@@ -530,6 +535,17 @@ export interface TripCancelInfo {
   /** Wallet balance now and after the charge; unset when it could not be read. */
   walletBalance?: number;
   balanceAfter?: number;
+  /**
+   * Tempo App Setting's cancel limit: how many accepted trips the driver may
+   * cancel per `cancelLimitPeriod`. Unset = no limit. `cancelsLeft` includes
+   * this one (1 = this is the last).
+   */
+  cancelLimit?: number;
+  cancelLimitPeriod?: 'day' | 'month' | 'total';
+  cancelsLeft?: number;
+  /** Accepted trips cancelled this period so far, before this one; set even without a limit. */
+  cancelsUsed?: number;
+  limitReached?: boolean;
 }
 
 export const parseTripCancelInfo = (j: any): TripCancelInfo => ({
@@ -538,6 +554,16 @@ export const parseTripCancelInfo = (j: any): TripCancelInfo => ({
   charge: num(j?.data?.charge) ?? 0,
   walletBalance: num(j?.data?.walletBalance),
   balanceAfter: num(j?.data?.balanceAfter),
+  cancelLimit: num(j?.data?.cancelLimit ?? undefined),
+  cancelLimitPeriod:
+    j?.data?.cancelLimitPeriod === 'month' || j?.data?.cancelLimitPeriod === 'total'
+      ? j.data.cancelLimitPeriod
+      : j?.data?.cancelLimitPeriod === 'day'
+        ? 'day'
+        : undefined,
+  cancelsLeft: num(j?.data?.cancelsLeft ?? undefined),
+  cancelsUsed: num(j?.data?.cancelsUsed ?? undefined),
+  limitReached: j?.data?.limitReached === true,
 });
 
 /** Body for POST /driver/trips/delivered-all. */

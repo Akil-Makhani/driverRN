@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppColors, Primary, TextShade } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 export type PhotoSourceChoice = 'camera' | 'library';
 
@@ -92,7 +93,7 @@ function SourceCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: {
@@ -153,4 +154,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cancelText: { ...Typography.button2.extraBold, color: TextShade.c700 },
-});
+}));

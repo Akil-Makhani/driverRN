@@ -55,6 +55,8 @@ import {
 } from '@/features/auth/registration-store';
 import type { DriverDetails, DriverDetailsStatus } from '@/types/driver-details';
 import { REGISTRATION_DOCUMENT_KEYS, type RegistrationDocumentKey } from '@/types/registration';
+import { TruckLoader } from '@/components/truck-loader';
+import { themed } from '@/core/theme/themed';
 
 type TextKey = 'driverName' | 'driverLicenceNumber' | 'dob' | 'minCapacity' | 'maxCapacity';
 
@@ -337,18 +339,15 @@ export default function CompleteDetailsScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={loading && details != null}
+            // The speedometer shows the refresh, not the round spinner.
+            refreshing={false}
             onRefresh={() => void load()}
             colors={[AppColors.primary]}
             tintColor={AppColors.primary}
           />
         }
       >
-        {loading && !details ? (
-          <View style={styles.center}>
-            <ActivityIndicator size="large" color={AppColors.primary} />
-          </View>
-        ) : loadFailed && !details ? (
+        {loading && !details ? null : loadFailed && !details ? (
           <View style={styles.center}>
             <Text style={styles.muted}>{Strings.detailsLoadFailed}</Text>
             <Pressable onPress={() => void load()} style={styles.retry} hitSlop={6}>
@@ -485,6 +484,8 @@ export default function CompleteDetailsScreen() {
           </>
         )}
       </KeyboardAwareScrollView>
+
+      {loading ? <TruckLoader fill veil={details != null} /> : null}
 
       <PhotoSourceSheet
         visible={sourceFor != null}
@@ -639,7 +640,7 @@ function PhotoTile({ label, slot, onPress }: { label: string; slot: Slot; onPres
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: AppColors.white },
   content: { paddingHorizontal: 16, paddingTop: 12, flexGrow: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
@@ -781,4 +782,4 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.45 },
   buttonText: { ...Typography.button2.extraBold, color: AppColors.white },
-});
+}));

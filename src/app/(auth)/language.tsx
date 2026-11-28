@@ -17,6 +17,7 @@ import { AppColors, TextShade } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { useLanguageStore } from '@/core/i18n/language';
+import { themed } from '@/core/theme/themed';
 
 export default function LanguageScreen() {
   const router = useRouter();
@@ -54,7 +55,7 @@ export default function LanguageScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: AppColors.white, paddingHorizontal: 20 },
   content: { flexGrow: 1 },
   // Same 801x234 wordmark and size as the splash, so the hand-off is seamless.
@@ -62,4 +63,4 @@ const styles = StyleSheet.create({
   title: { ...Typography.h4.bold, color: AppColors.text, marginTop: 48 },
   hint: { ...Typography.body2.regular, color: TextShade.c700, marginTop: 6 },
   options: { marginTop: 16 },
-});
+}));

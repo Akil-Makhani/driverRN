@@ -11,6 +11,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppColors, TextShade } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   visible: boolean;
@@ -57,7 +58,7 @@ export function ConfirmDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   scrim: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',
@@ -83,4 +84,4 @@ const styles = StyleSheet.create({
   action: { paddingHorizontal: 12, paddingVertical: 8, marginLeft: 8 },
   cancelText: { ...Typography.body1.medium, color: TextShade.c700 },
   confirmText: { ...Typography.body1.bold, color: AppColors.error500 },
-});
+}));

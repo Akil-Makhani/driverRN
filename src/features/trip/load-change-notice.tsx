@@ -16,6 +16,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { AppColors, Primary, TextShade } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   /** Shown until something changes. */
@@ -98,7 +99,7 @@ export function LoadChangeNotice({
 const ALERT_INK = '#B54708';
 const UP_INK = '#067647';
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   box: {
     flexDirection: 'row',
     marginHorizontal: 16,
@@ -114,4 +115,4 @@ const styles = StyleSheet.create({
   body: { flex: 1, marginLeft: 8 },
   title: { ...Typography.body2.extraBold, color: ALERT_INK, marginBottom: 2 },
   text: { ...Typography.body2.medium, color: TextShade.c800 },
-});
+}));

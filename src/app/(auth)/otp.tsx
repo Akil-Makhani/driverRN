@@ -9,7 +9,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   Keyboard,
   Pressable,
@@ -34,6 +33,8 @@ import { LoginTopImages } from '@/features/auth/login-top-images';
 import { useRegistrationStore } from '@/features/auth/registration-store';
 import { useDashboardStore } from '@/features/dashboard/dashboard-store';
 import { useSmsUserConsent } from '../../../modules/sms-user-consent';
+import { TruckLoader } from '@/components/truck-loader';
+import { themed } from '@/core/theme/themed';
 
 export default function OtpScreen() {
   const router = useRouter();
@@ -249,15 +250,13 @@ export default function OtpScreen() {
       </KeyboardAwareScrollView>
 
       {(isLoading || isVerifyingRegistration) && (
-        <View style={styles.loadingOverlay}>
-          <ActivityIndicator size="large" color={AppColors.primary} />
-        </View>
+        <TruckLoader overlay />
       )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: AppColors.white },
   scroll: { flexGrow: 1 },
   /** Above the scroll view so it stays put when the keyboard lifts the sheet. */
@@ -312,10 +311,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   buttonText: { ...Typography.button2.extraBold, color: AppColors.white },
-  loadingOverlay: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.4)',
-  },
-});
+}));

@@ -36,6 +36,8 @@ import {
   headingFor,
 } from '@/features/history/trip-card';
 import { useNotificationStore } from '@/features/notification/notification-store';
+import { TruckLoader } from '@/components/truck-loader';
+import { themed } from '@/core/theme/themed';
 
 type Tab = 'cancelled' | 'rejected';
 
@@ -92,7 +94,8 @@ export default function CancelledTripsScreen() {
 
   const refreshControl = (
     <RefreshControl
-      refreshing={refreshing}
+      // The speedometer shows the refresh, not the round spinner.
+      refreshing={false}
       onRefresh={() => void refresh()}
       colors={[AppColors.primary]}
       tintColor={AppColors.primary}
@@ -118,11 +121,9 @@ export default function CancelledTripsScreen() {
     ) : (
       <EmptyTrips icon="thumb-up-outline" message={Strings.rejectedEmpty} />
     )
-  ) : isLoading && !refreshing ? (
-    <View style={styles.center}>
-      <ActivityIndicator size="large" color={AppColors.primary} />
-    </View>
   ) : null;
+  // First load: centred on the screen, not under the banner and tabs.
+  const showLoader = !isEmpty && isLoading && !refreshing && count === 0;
 
   const footer =
     isLoading && count > 0 ? (
@@ -212,6 +213,8 @@ export default function CancelledTripsScreen() {
         />
       )}
 
+      {refreshing ? <TruckLoader fill veil /> : showLoader ? <TruckLoader fill /> : null}
+
       <Sidebar visible={drawerOpen} onClose={() => setDrawerOpen(false)} />
     </View>
   );
@@ -237,7 +240,7 @@ function TabButton({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: '#F7F9FA' },
   tabs: {
     flexDirection: 'row',
@@ -277,4 +280,4 @@ const styles = StyleSheet.create({
   },
   center: { paddingVertical: 48, alignItems: 'center' },
   footer: { padding: 16, alignItems: 'center' },
-});
+}));

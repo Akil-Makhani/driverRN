@@ -49,7 +49,7 @@ async function enforceLocation(): Promise<void> {
     if (await LocationTracker.locationAvailable()) return;
     if (!enabled) return;
 
-    await useDashboardStore.getState().setDuty(false);
+    await useDashboardStore.getState().setDuty(false, { silent: true });
 
     if (useDashboardStore.getState().selectedDutyValue) {
       locationRetry ??= setTimeout(() => {

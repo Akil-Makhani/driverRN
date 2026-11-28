@@ -1,12 +1,12 @@
 /** Port of lib/screens/trip_detail/view/trip_detail.dart. */
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ActionConfirmDialog } from '@/components/action-confirm-dialog';
 import { AppBar } from '@/components/app-bar';
 import { OverflowMenu } from '@/components/overflow-menu';
-import { AppColors, Primary } from '@/core/constants/colors';
+import { AppColors, Primary, TextShade } from '@/core/constants/colors';
 import {
   DocumentType,
   type DocumentTypeValue,
@@ -25,9 +25,14 @@ import {
   ensureLocationPermission,
   openRoute,
 } from '@/core/utils/maps';
+import { cancelNoticeFrom, useCancelNoticeStore } from '@/features/dashboard/cancel-notice';
 import { useDashboardStore } from '@/features/dashboard/dashboard-store';
 import { BottomActionBar } from '@/features/trip/bottom-action-bar';
-import { type CancelInfoState, CancelTripDialog } from '@/features/trip/cancel-trip-dialog';
+import {
+  type CancelInfoState,
+  CancelTripDialog,
+  cancelLimitText,
+} from '@/features/trip/cancel-trip-dialog';
 import { CompanyDetails } from '@/features/trip/company-details';
 import {
   ConfirmDeliverySheet,
@@ -46,6 +51,9 @@ import { DeliveryCelebration } from '@/features/trip/delivery-celebration';
 import { PhotoViewer } from '@/features/trip/photo-viewer';
 import { asFileList, useTripDetailStore } from '@/features/trip/trip-detail-store';
 import type { PhotoSlot } from '@/features/trip/trip-photo-slots';
+import { TruckLoader } from '@/components/truck-loader';
+import { formatTimestamp } from '@/core/utils/date-format';
+import { themed } from '@/core/theme/themed';
 
 export default function TripDetailScreen() {
   const router = useRouter();
@@ -56,10 +64,6 @@ export default function TripDetailScreen() {
   const [cancelCharge, setCancelCharge] = useState<CancelInfoState>({ status: 'loading' });
   /** Reason picked, waiting on the "₹X penalty will be charged" popup. */
   const [penaltyAsk, setPenaltyAsk] = useState<{ reason: string; charge: number } | null>(null);
-  /** The cancel went through with a penalty: the calm "done" popup. */
-  const [penaltyDone, setPenaltyDone] = useState<{ charge: number; balanceAfter?: number } | null>(
-    null,
-  );
   const [deliverOpen, setDeliverOpen] = useState(false);
   /** Delivered went through: fireworks, then home. */
   const [celebrating, setCelebrating] = useState(false);
@@ -84,8 +88,19 @@ export default function TripDetailScreen() {
     [id],
   );
 
+  /**
+   * This visit's first fetch. Until it is in, the store may still hold the
+   * trip opened before (or an older copy of this one), so the speedometer
+   * covers the page rather than showing stale details.
+   */
+  const [firstLoad, setFirstLoad] = useState(true);
+
   useEffect(() => {
-    void useTripDetailStore.getState().getTrip(id, products);
+    setFirstLoad(true);
+    void useTripDetailStore
+      .getState()
+      .getTrip(id, products)
+      .finally(() => setFirstLoad(false));
     // Clear the previous trip's attachments and charges on unmount, matching
     // the Flutter deactivate() hook.
     return () => useTripDetailStore.getState().clearFiles();
@@ -266,17 +281,19 @@ export default function TripDetailScreen() {
   };
 
   const sendCancel = async (reason: string, expectedCharge: number) => {
-    // With a penalty the screen stays put long enough to say, in the app's
-    // own popup, what was taken; its OK goes home. Without one, home at once.
-    const ok = await changeStatus(TripStatus.rejected, expectedCharge <= 0, {
+    // Once cancelled, straight to the dashboard. When the cancel counts
+    // (an accepted trip) or cost a penalty, the dashboard's sheet says how
+    // many trips were cancelled this period, how many the limit still
+    // allows, and what was taken (features/dashboard/cancel-notice.tsx).
+    const info = cancelCharge.status === 'ready' ? cancelCharge.info : null;
+    const ok = await changeStatus(TripStatus.rejected, false, {
       reason,
       expectedCharge,
     });
-    if (ok && expectedCharge > 0) {
-      const after =
-        cancelCharge.status === 'ready' ? cancelCharge.info.balanceAfter : undefined;
-      setPenaltyDone({ charge: expectedCharge, balanceAfter: after });
-    }
+    if (!ok) return;
+    const notice = cancelNoticeFrom(info, expectedCharge);
+    if (notice) useCancelNoticeStore.getState().show(notice);
+    goHome();
   };
 
   // Routes from the driver's current location to wherever the trip is headed
@@ -319,9 +336,9 @@ export default function TripDetailScreen() {
         }
       />
 
-      {isLoading && trip == null ? (
+      {(isLoading || firstLoad) && trip == null ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={AppColors.primary} />
+          <TruckLoader />
         </View>
       ) : (
         <>
@@ -332,6 +349,30 @@ export default function TripDetailScreen() {
           <ScrollView contentContainerStyle={styles.content}>
             <View style={styles.divider} />
             {/* A trip the driver cancelled after accepting: what it cost them. */}
+            {/* ...and, above it in green, what the office gave back of it. */}
+            {trip?.statusNumber === CANCELLED &&
+            (trip.cancelCharge ?? 0) > 0 &&
+            (trip.cancelChargeRefunded ?? 0) > 0 ? (
+              <View style={[styles.penaltyBanner, styles.refundBanner]}>
+                <MaterialCommunityIcons name="cash-refund" size={24} color={AppColors.success500} />
+                <View style={styles.penaltyBody}>
+                  <Text style={[styles.penaltyTitle, styles.refundTitle]}>
+                    {`${Strings.penaltyRefundedLabel}  +${Strings.rupeesSign}${formatRupees(trip.cancelChargeRefunded)}`}
+                  </Text>
+                  <Text style={[styles.penaltyText, styles.refundText]}>
+                    {((trip.cancelChargeRefunded ?? 0) >= (trip.cancelCharge ?? 0)
+                      ? Strings.penaltyRefundedFull
+                      : Strings.penaltyRefundedPart
+                    )
+                      .replace('{amount}', formatRupees(trip.cancelChargeRefunded))
+                      .replace('{charge}', formatRupees(trip.cancelCharge))}
+                  </Text>
+                  {formatTimestamp(trip.cancelChargeRefundedAt) ? (
+                    <Text style={styles.refundDate}>{formatTimestamp(trip.cancelChargeRefundedAt)}</Text>
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
             {trip?.statusNumber === CANCELLED && (trip.cancelCharge ?? 0) > 0 ? (
               <View style={styles.penaltyBanner}>
                 <MaterialCommunityIcons name="wallet-outline" size={22} color={AppColors.error500} />
@@ -437,17 +478,22 @@ export default function TripDetailScreen() {
         label={Strings.cancelPenaltyLabel}
         title={Strings.cancelPenaltyAskTitle.replace('{amount}', formatRupees(penaltyAsk?.charge ?? 0))}
         message={Strings.cancelPenaltyAskBody.replace('{amount}', formatRupees(penaltyAsk?.charge ?? 0))}
-        details={
-          cancelCharge.status === 'ready' &&
-          cancelCharge.info.walletBalance !== undefined &&
-          cancelCharge.info.balanceAfter !== undefined
-            ? [
-                Strings.cancelChargeBalance
-                  .replace('{now}', formatRupees(cancelCharge.info.walletBalance))
-                  .replace('{after}', formatRupees(cancelCharge.info.balanceAfter)),
-              ]
-            : undefined
-        }
+        details={(() => {
+          if (cancelCharge.status !== 'ready') return undefined;
+          const { info } = cancelCharge;
+          const lines: string[] = [];
+          if (info.walletBalance !== undefined && info.balanceAfter !== undefined) {
+            lines.push(
+              Strings.cancelChargeBalance
+                .replace('{now}', formatRupees(info.walletBalance))
+                .replace('{after}', formatRupees(info.balanceAfter)),
+            );
+          }
+          // Tempo App Setting's cancel limit: how many are left after this.
+          const limit = cancelLimitText(info);
+          if (limit) lines.push(limit);
+          return lines.length ? lines : undefined;
+        })()}
         cancelLabel={Strings.cancelTripDismiss}
         cancelIcon="arrow-left"
         confirmLabel={Strings.cancelPenaltyConfirm.replace('{amount}', formatRupees(penaltyAsk?.charge ?? 0))}
@@ -458,26 +504,6 @@ export default function TripDetailScreen() {
           if (ask) void sendCancel(ask.reason, ask.charge);
         }}
         onCancel={() => setPenaltyAsk(null)}
-      />
-
-      <ActionConfirmDialog
-        visible={penaltyDone !== null}
-        tone="primary"
-        icon="check-circle-outline"
-        label={Strings.cancelTripLabel}
-        title={Strings.cancelChargeTakenTitle}
-        message={Strings.cancelChargeTaken.replace('{amount}', formatRupees(penaltyDone?.charge ?? 0))}
-        details={
-          penaltyDone?.balanceAfter !== undefined
-            ? [`${Strings.sideBarWallet}: ${Strings.rupeesSign}${formatRupees(penaltyDone.balanceAfter)}`]
-            : undefined
-        }
-        cancelLabel={Strings.cancelChargeTakenOk}
-        cancelIcon="check"
-        onCancel={() => {
-          setPenaltyDone(null);
-          router.back();
-        }}
       />
 
       <CancelTripDialog
@@ -534,10 +560,10 @@ export default function TripDetailScreen() {
 
       <PhotoViewer />
 
+      {firstLoad && trip != null ? <TruckLoader fill veil /> : null}
+
       {busy ? (
-        <View style={styles.busy} pointerEvents="auto">
-          <ActivityIndicator size="large" color={AppColors.white} />
-        </View>
+        <TruckLoader overlay />
       ) : null}
     </View>
   );
@@ -697,7 +723,7 @@ function ActionBar({
 /** Trip statusNumber for a cancelled trip (the server's tripStatus.constants.ts). */
 const CANCELLED = 6;
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   penaltyBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -710,15 +736,13 @@ const styles = StyleSheet.create({
     borderColor: '#FDA29B',
     backgroundColor: '#FEF3F2',
   },
+  refundBanner: { borderColor: AppColors.success300, backgroundColor: AppColors.success50 },
+  refundTitle: { color: AppColors.success500 },
+  refundText: { color: '#067647' },
+  refundDate: { ...Typography.caption.regular, color: TextShade.c600, marginTop: 2 },
   penaltyBody: { flex: 1, gap: 2 },
   penaltyTitle: { ...Typography.subtitle2.extraBold, color: AppColors.error500 },
   penaltyText: { ...Typography.body2.regular, color: AppColors.error500 },
-  busy: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
-  },
   screen: { flex: 1, backgroundColor: AppColors.white },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { paddingVertical: 10, paddingBottom: 40 },
@@ -727,4 +751,4 @@ const styles = StyleSheet.create({
   // Horizontal only: when there is no LR the card renders nothing, and this
   // must not leave a gap behind.
   lrSection: { paddingHorizontal: 15 },
-});
+}));

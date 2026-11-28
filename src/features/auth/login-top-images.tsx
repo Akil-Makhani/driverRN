@@ -2,6 +2,7 @@
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Images } from '@/core/constants/assets';
+import { themed } from '@/core/theme/themed';
 
 /**
  * The stacked logo / umbrella / truck artwork shared by login and OTP.
@@ -44,7 +45,7 @@ export function LoginTopImages() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: { paddingBottom: 8, alignItems: 'center' },
   logo: { resizeMode: 'contain' },
   rowEnd: { width: '100%', flexDirection: 'row', justifyContent: 'flex-end' },
@@ -54,4 +55,4 @@ const styles = StyleSheet.create({
   // pushing the whole block down.
   umbrella: { resizeMode: 'contain', marginTop: 10 },
   truck: { resizeMode: 'contain', marginTop: -20 },
-});
+}));

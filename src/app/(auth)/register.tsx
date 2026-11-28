@@ -59,6 +59,8 @@ import {
   type RegistrationDocumentKey,
   type RegistrationPhotoKey,
 } from '@/types/registration';
+import { TruckLoader } from '@/components/truck-loader';
+import { themed } from '@/core/theme/themed';
 
 const MOBILE_LENGTH = 10;
 
@@ -405,9 +407,7 @@ export default function RegisterScreen() {
       />
 
       {isSubmitting && (
-        <View style={styles.loadingOverlay} pointerEvents="auto">
-          <ActivityIndicator size="large" color={AppColors.primary} />
-        </View>
+        <TruckLoader overlay />
       )}
     </View>
   );
@@ -684,7 +684,7 @@ function LookupPanel({ title, state, rows, onRetry }: LookupPanelProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: AppColors.white },
   scroll: { flexGrow: 1 },
   header: { paddingHorizontal: 16, paddingBottom: 8 },
@@ -878,10 +878,4 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
-  loadingOverlay: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.4)',
-  },
-});
+}));

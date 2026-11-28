@@ -41,6 +41,7 @@ import {
   TripPhotoPicker,
   TripPhotoSlots,
 } from './trip-photo-slots';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   visible: boolean;
@@ -516,7 +517,7 @@ function ChargeInput({
 }
 
 /** Shared with ConfirmDeliverySheet, which draws the same rows. */
-export const loadSheetStyles = StyleSheet.create({
+export const loadSheetStyles = themed(() => ({
   scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: {
     // Flutter pinned this at heightFactor 0.70. Now that rows can be added,
@@ -637,6 +638,6 @@ export const loadSheetStyles = StyleSheet.create({
     alignItems: 'center',
   },
   confirmText: { ...Typography.button2.extraBold, color: AppColors.white },
-});
+}));
 
 const styles = loadSheetStyles;

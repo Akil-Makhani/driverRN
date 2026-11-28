@@ -12,6 +12,7 @@ import { AppColors, Primary, TextShade } from '@/core/constants/colors';
 import { TripStatusNumber } from '@/core/constants/enums';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   visible: boolean;
@@ -70,7 +71,7 @@ function copyFor(status: number, isOrderLoaded?: boolean): { title: string; body
   }
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: {
     maxHeight: '75%',
@@ -100,4 +101,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   buttonText: { ...Typography.button2.extraBold, color: AppColors.white },
-});
+}));

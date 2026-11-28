@@ -14,7 +14,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-  ActivityIndicator,
   Keyboard,
   Pressable,
   StyleSheet,
@@ -37,6 +36,8 @@ import {
   SUGGESTION_STRIP_HEIGHT,
   useMobileSuggestions,
 } from '@/features/auth/mobile-suggestions';
+import { TruckLoader } from '@/components/truck-loader';
+import { themed } from '@/core/theme/themed';
 
 const MOBILE_LENGTH = 10;
 
@@ -135,15 +136,13 @@ export default function RegisterMobileScreen() {
       ) : null}
 
       {isSending && (
-        <View style={styles.loadingOverlay} pointerEvents="auto">
-          <ActivityIndicator size="large" color={AppColors.primary} />
-        </View>
+        <TruckLoader overlay />
       )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: AppColors.white },
   scroll: { flexGrow: 1, padding: 16 },
   back: { alignSelf: 'flex-start', padding: 4, marginBottom: 12 },
@@ -192,10 +191,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 16,
   },
-  loadingOverlay: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.4)',
-  },
-});
+}));

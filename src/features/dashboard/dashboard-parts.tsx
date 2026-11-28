@@ -13,6 +13,7 @@ import { Typography } from '@/core/constants/typography';
 import { useSession } from '@/core/session';
 import { DriverAvatar } from '@/components/driver-avatar';
 import { useProfilePhoto } from '@/features/profile/use-profile-photo';
+import { themed } from '@/core/theme/themed';
 
 /**
  * The batch "DELIVER ALL" button, shown below the in-transit trips. Those
@@ -82,7 +83,7 @@ export function DashboardEmptyView() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
 
   deliverBody: { paddingHorizontal: 10, paddingVertical: 5 },
   deliverButton: {
@@ -159,4 +160,4 @@ const styles = StyleSheet.create({
     color: TextShade.c400,
     textAlign: 'center',
   },
-});
+}));

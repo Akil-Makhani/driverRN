@@ -12,20 +12,22 @@
  */
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, View, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppColors, Primary, TextShade } from '@/core/constants/colors';
+import { AppColors, Primary, TextShade, tc } from '@/core/constants/colors';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 export type ConfirmTone = 'primary' | 'warning' | 'success' | 'danger';
 
 /** Strong colour for the icon, label and confirm button; soft wash and ring behind the icon. */
-const TONES: Record<ConfirmTone, { strong: string; soft: string; ring: string }> = {
+const TONES = (): Record<ConfirmTone, { strong: string; soft: string; ring: string }> => ({
   primary: { strong: AppColors.primary, soft: Primary.c100, ring: Primary.c300 },
-  warning: { strong: '#F79009', soft: '#FFFAEB', ring: '#FEC84B' },
+  warning: { strong: '#F79009', soft: tc('#FFFAEB'), ring: tc('#FEC84B') },
   success: { strong: AppColors.success500, soft: AppColors.success50, ring: AppColors.success300 },
-  danger: { strong: AppColors.error500, soft: '#FEF3F2', ring: '#FDA29B' },
-};
+  danger: { strong: AppColors.error500, soft: tc('#FEF3F2'), ring: tc('#FDA29B') },
+});
 
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
 
@@ -76,11 +78,14 @@ export function ActionConfirmDialog({
   children,
   confirmDisabled = false,
 }: Props) {
-  const colors = TONES[tone];
+  const colors = TONES()[tone];
   const hasConfirm = Boolean(confirmLabel && onConfirm);
   // With nothing to confirm, the one button is the whole answer, so it is
   // drawn solid instead of as the quiet outlined alternative.
   const cancelTint = hasConfirm ? TextShade.c800 : AppColors.white;
+  // The card stays between the status bar and the navigation bar; a tall one
+  // (the cancel reasons) scrolls in the middle while its buttons stay put.
+  const insets = useSafeAreaInsets();
 
   return (
     <Modal
@@ -93,9 +98,18 @@ export function ActionConfirmDialog({
     >
       {/* Lifts the card clear of the keyboard when the content has a text field. */}
       <KeyboardAvoidingView style={styles.fill} behavior="padding">
-        <Pressable style={styles.scrim} onPress={onCancel}>
+        <Pressable
+          style={[styles.scrim, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}
+          onPress={onCancel}
+        >
           {/* Stop taps inside the card from reaching the scrim. */}
-          <Pressable style={[styles.card, { borderTopColor: colors.strong }]} onPress={() => {}}>
+          <Pressable style={[styles.card, { borderColor: colors.strong }]} onPress={() => {}}>
+            <ScrollView
+              style={styles.body}
+              contentContainerStyle={styles.bodyContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
             <View style={[styles.iconWrap, { backgroundColor: colors.soft, borderColor: colors.ring }]}>
               <MaterialCommunityIcons name={icon} size={40} color={colors.strong} />
             </View>
@@ -122,7 +136,7 @@ export function ActionConfirmDialog({
             {!!details?.length && (
               <View style={[styles.details, { backgroundColor: colors.soft }]}>
                 {details.map((line) => (
-                  <Text key={line} style={styles.detailText} numberOfLines={2}>
+                  <Text key={line} style={styles.detailText} numberOfLines={3}>
                     {line}
                   </Text>
                 ))}
@@ -130,6 +144,7 @@ export function ActionConfirmDialog({
             )}
 
             {children}
+            </ScrollView>
 
             <View style={styles.actions}>
               <Pressable
@@ -178,7 +193,7 @@ export function ActionConfirmDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   scrim: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
@@ -186,11 +201,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 20,
   },
+  body: { alignSelf: 'stretch', flexShrink: 1 },
+  bodyContent: { alignItems: 'center' },
   card: {
     width: '100%',
     maxWidth: 420,
+    maxHeight: '100%',
     borderRadius: 18,
-    borderTopWidth: 5,
+    // All round in the tone's colour, thicker on top: a top-only border was
+    // cut off by the rounded corners and read as half a frame.
+    borderWidth: 2,
+    borderTopWidth: 6,
     backgroundColor: AppColors.white,
     paddingHorizontal: 20,
     paddingTop: 24,
@@ -264,4 +285,4 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   buttonText: { ...Typography.button2.extraBold },
   buttonTextFit: { flexShrink: 1, textAlign: 'center' },
-});
+}));

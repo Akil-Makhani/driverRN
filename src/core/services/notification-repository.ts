@@ -24,6 +24,14 @@ export const NotificationRepository = {
     return await ApiService.patch(ApiUrls.clearedAll);
   },
 
+  async deleteNotification(notificationId: string): Promise<CommonResponse> {
+    return await ApiService.delete(`${ApiUrls.notificationDelete}${notificationId}`);
+  },
+
+  async deleteNotifications(ids: string[]): Promise<CommonResponse> {
+    return await ApiService.post(ApiUrls.notificationDeleteMany, { ids });
+  },
+
   async notificationCount(): Promise<NotificationCountResponse> {
     return parseNotificationCountResponse(
       await ApiService.get(ApiUrls.notificationCount),

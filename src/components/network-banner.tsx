@@ -18,6 +18,7 @@ import { AppColors } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { useNetworkStatus } from '@/core/network-status';
+import { themed } from '@/core/theme/themed';
 
 const RECHECK_MS = 5000;
 
@@ -68,7 +69,7 @@ export function NetworkBanner() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   banner: {
     position: 'absolute',
     top: 0,
@@ -84,4 +85,4 @@ const styles = StyleSheet.create({
   offline: { backgroundColor: AppColors.error500 },
   slow: { backgroundColor: '#DC6803' },
   text: { ...Typography.body2.extraBold, color: AppColors.white },
-});
+}));

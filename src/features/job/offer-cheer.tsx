@@ -29,6 +29,7 @@ import { Typography } from '@/core/constants/typography';
 import { addressTitle } from '@/core/utils/maps';
 import { formatRupees } from '@/core/utils/number-format';
 import { type OfferCheerState, useJobStore } from '@/features/job/job-store';
+import { themed } from '@/core/theme/themed';
 
 const ACCEPTED_CLOSE_MS = 3000;
 const REJECTED_CLOSE_MS = 4500;
@@ -291,7 +292,7 @@ function RejectedCheer({ onDone }: { onDone: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   fill: { flex: 1, justifyContent: 'space-between', paddingTop: 80, paddingBottom: 48 },
   center: { alignItems: 'center', paddingHorizontal: 24, marginTop: 40 },
   badgeWrap: { width: 130, height: 130, alignItems: 'center', justifyContent: 'center', marginBottom: 28 },
@@ -386,4 +387,4 @@ const styles = StyleSheet.create({
   rejectHint: { ...Typography.body2.bold, color: AppColors.success500, marginTop: 4 },
   rejectButton: { marginLeft: 8, paddingHorizontal: 10, paddingVertical: 8 },
   rejectButtonText: { ...Typography.button2.extraBold, color: AppColors.primary },
-});
+}));

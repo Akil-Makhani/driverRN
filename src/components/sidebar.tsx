@@ -25,7 +25,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionConfirmDialog } from '@/components/action-confirm-dialog';
-import { AppColors, Primary, TextShade } from '@/core/constants/colors';
+import { AppColors, Primary, TextShade, tc } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { resetTo } from '@/core/navigation';
@@ -33,6 +33,7 @@ import { useSession } from '@/core/session';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { DriverAvatar } from '@/components/driver-avatar';
 import { useProfilePhoto } from '@/features/profile/use-profile-photo';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   visible: boolean;
@@ -286,7 +287,7 @@ function SidebarCell({ icon, title, selected, onPress, danger }: CellProps) {
       <View
         style={[
           styles.iconTile,
-          { backgroundColor: selected ? 'rgba(255,255,255,0.18)' : danger ? '#FEF3F2' : Primary.c100 },
+          { backgroundColor: selected ? 'rgba(255,255,255,0.18)' : danger ? tc('#FEF3F2') : Primary.c100 },
         ]}
       >
         <Ionicons name={icon} size={20} color={selected ? AppColors.white : accent} />
@@ -308,7 +309,7 @@ function SidebarCell({ icon, title, selected, onPress, danger }: CellProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: {
     flex: 1,
     backgroundColor: AppColors.white,
@@ -387,4 +388,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 12,
   },
-});
+}));

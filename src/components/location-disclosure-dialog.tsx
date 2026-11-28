@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppColors, Primary, TextShade } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   visible: boolean;
@@ -123,7 +124,7 @@ export function LocationDisclosureDialog({ visible, onAccept, onDecline }: Props
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   scrim: {
     flex: 1,
     alignItems: 'center',
@@ -172,4 +173,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   acceptText: { ...Typography.button2.extraBold, color: AppColors.white },
-});
+}));

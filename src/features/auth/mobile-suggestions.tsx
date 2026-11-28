@@ -18,6 +18,7 @@ import { Typography } from '@/core/constants/typography';
 import { LoginHistory } from '@/core/storage/login-history';
 import { localDigits } from '@/core/i18n/language';
 import { groupDigits } from '@/core/utils/number-format';
+import { themed } from '@/core/theme/themed';
 
 /** Room the strip takes above the keyboard — add it to the scroll's bottomOffset. */
 export const SUGGESTION_STRIP_HEIGHT = 52;
@@ -93,7 +94,7 @@ export function KeyboardMobileSuggestions(props: ChipsProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   strip: {
     height: SUGGESTION_STRIP_HEIGHT,
     alignItems: 'center',
@@ -117,4 +118,4 @@ const styles = StyleSheet.create({
   },
   chipPressed: { backgroundColor: AppColors.secondary100 },
   chipText: { ...Typography.body2.bold, color: AppColors.primary },
-});
+}));

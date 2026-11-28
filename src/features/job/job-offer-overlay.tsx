@@ -42,6 +42,7 @@ import { decodePolyline, regionForPoints } from '@/core/utils/polyline';
 import { useJobStore } from '@/features/job/job-store';
 import { DEFAULT_OFFER_TTL_SECONDS, type JobOffer, type JobOutcome } from '@/types/job';
 import type { Address } from '@/types/trip';
+import { themed } from '@/core/theme/themed';
 
 /**
  * Addresses carry coordinates as numbers or strings depending on which module
@@ -371,7 +372,7 @@ export function JobOfferOverlay() {
                 {hasLoad && (
                   <View style={styles.loadBox}>
                     <View style={styles.loadLabelRow}>
-                      <MaterialCommunityIcons name="weight" size={14} color={LOAD_ACCENT} />
+                      <MaterialCommunityIcons name="weight" size={14} color={LOAD_ACCENT()} />
                       <Text style={styles.loadLabel}>{Strings.offerLoad}</Text>
                     </View>
                     {Boolean(loadWeight) && (
@@ -543,9 +544,9 @@ function Stop({
 }
 
 /** Label and icon on the load box: the app colour, a step back from the weight. */
-const LOAD_ACCENT = Primary.c700;
+const LOAD_ACCENT = () => Primary.c700;
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   scrim: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.72)',
@@ -651,7 +652,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   loadLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  loadLabel: { ...Typography.overline2.bold, color: LOAD_ACCENT },
+  loadLabel: { ...Typography.overline2.bold, color: LOAD_ACCENT() },
   // Already Manrope's heaviest weight (800), so it is made to stand out by
   // size: the weight as large as the fare beside it, the product one step down.
   loadWeight: { ...Typography.h2.extraBold, color: AppColors.primary, marginTop: 2 },
@@ -723,4 +724,4 @@ const styles = StyleSheet.create({
     backgroundColor: AppColors.white,
   },
   noticeText: { ...Typography.body1.semiBold, color: AppColors.text, textAlign: 'center' },
-});
+}));

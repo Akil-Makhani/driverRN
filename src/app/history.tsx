@@ -26,6 +26,8 @@ import { Typography } from '@/core/constants/typography';
 import { useHistoryStore } from '@/features/history/history-store';
 import { DayHeading, EmptyTrips, TripCard, headingFor } from '@/features/history/trip-card';
 import { useNotificationStore } from '@/features/notification/notification-store';
+import { TruckLoader } from '@/components/truck-loader';
+import { themed } from '@/core/theme/themed';
 
 export default function HistoryScreen() {
   const router = useRouter();
@@ -76,7 +78,8 @@ export default function HistoryScreen() {
         onEndReachedThreshold={0.4}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
+            // The speedometer shows the refresh, not the round spinner.
+            refreshing={false}
             onRefresh={() => void refresh()}
             colors={[AppColors.primary]}
             tintColor={AppColors.primary}
@@ -91,10 +94,6 @@ export default function HistoryScreen() {
         ListEmptyComponent={
           isEmpty ? (
             <EmptyTrips icon="truck-outline" message={Strings.historyEmpty} />
-          ) : isLoading && !refreshing ? (
-            <View style={styles.center}>
-              <ActivityIndicator size="large" color={AppColors.primary} />
-            </View>
           ) : null
         }
         ListFooterComponent={
@@ -114,6 +113,13 @@ export default function HistoryScreen() {
           );
         }}
       />
+
+      {/* First load: in the middle of the screen, not under the header card. */}
+      {refreshing ? (
+        <TruckLoader fill veil />
+      ) : !isEmpty && isLoading && tripHistory.length === 0 ? (
+        <TruckLoader fill />
+      ) : null}
 
       <Sidebar visible={drawerOpen} onClose={() => setDrawerOpen(false)} />
     </View>
@@ -143,7 +149,7 @@ function CompletedSummary({ count }: { count: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   summary: {
     borderRadius: 16,
     paddingHorizontal: 18,
@@ -181,4 +187,4 @@ const styles = StyleSheet.create({
   },
   center: { paddingVertical: 48, alignItems: 'center' },
   footer: { padding: 16, alignItems: 'center' },
-});
+}));

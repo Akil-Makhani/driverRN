@@ -23,6 +23,7 @@ import {
   TripPhotoPicker,
   TripPhotoSlots,
 } from './trip-photo-slots';
+import { themed } from '@/core/theme/themed';
 
 export interface DeliveredLine {
   qty: number;
@@ -184,7 +185,7 @@ function Locked({ text }: { text: string }) {
   );
 }
 
-const lockedStyles = StyleSheet.create({
+const lockedStyles = themed(() => ({
   box: {
     minHeight: 40,
     justifyContent: 'center',
@@ -193,4 +194,4 @@ const lockedStyles = StyleSheet.create({
     backgroundColor: TextShade.c100,
   },
   text: { ...styles.lineLeftText, color: TextShade.c700 },
-});
+}));

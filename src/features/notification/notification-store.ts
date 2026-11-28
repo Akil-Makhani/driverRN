@@ -18,7 +18,10 @@ interface NotificationState {
   /** Discards the list so the next fetch starts from page 1. */
   reset: () => void;
   markClicked: (notificationId: string) => Promise<void>;
+  /** Deletes every notification (server: clear-all). */
   clearAll: () => Promise<void>;
+  /** Deletes the given ones; true when the server took it. */
+  deleteMany: (ids: string[]) => Promise<boolean>;
   getNotificationCount: () => Promise<void>;
 }
 
@@ -43,8 +46,11 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       if (docs.length === 0) {
         set({ hasNextPage: false });
       } else {
+        // After a delete the server's pages shift up, so the next page can
+        // repeat rows already shown: keep each id once.
+        const seen = new Set(get().notificationList.map((n) => n.id));
         set({
-          notificationList: [...get().notificationList, ...docs],
+          notificationList: [...get().notificationList, ...docs.filter((d) => !d.id || !seen.has(d.id))],
           currentPage: currentPage + 1,
         });
       }
@@ -92,6 +98,26 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       if (__DEV__) console.log('clearAll failed:', e);
     }
     set({ isLoading: false });
+  },
+
+  async deleteMany(ids) {
+    if (!ids.length) return true;
+    const before = get().notificationList;
+    // Gone from the list at once; put back if the server says no.
+    set({ notificationList: before.filter((n) => !n.id || !ids.includes(n.id)) });
+    try {
+      const response =
+        ids.length === 1
+          ? await NotificationRepository.deleteNotification(ids[0])
+          : await NotificationRepository.deleteNotifications(ids);
+      if (response?.status !== 'success') throw new Error(response?.message);
+      await get().getNotificationCount();
+      return true;
+    } catch (e) {
+      if (__DEV__) console.log('deleteMany failed:', e);
+      set({ notificationList: before });
+      return false;
+    }
   },
 
   async getNotificationCount() {

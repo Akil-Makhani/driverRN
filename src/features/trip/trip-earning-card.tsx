@@ -13,6 +13,7 @@ import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { formatRupees } from '@/core/utils/number-format';
 import type { TripDetailsData } from '@/types/trip';
+import { themed } from '@/core/theme/themed';
 
 export function TripEarningCard({ details }: { details: TripDetailsData | null }) {
   const payout = details?.driverPayout;
@@ -48,7 +49,7 @@ export function TripEarningCard({ details }: { details: TripDetailsData | null }
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   // White behind the card, so scrolled content does not show around it.
   bar: { backgroundColor: AppColors.white, paddingHorizontal: 15, paddingVertical: 8 },
   card: {
@@ -68,4 +69,4 @@ const styles = StyleSheet.create({
   amount: { ...Typography.h4.extraBold, color: AppColors.success500 },
   was: { ...Typography.body2.semiBold, color: TextShade.c700 },
   wasAmount: { textDecorationLine: 'line-through' },
-});
+}));

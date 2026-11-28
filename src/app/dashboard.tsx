@@ -2,7 +2,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   RefreshControl,
@@ -13,6 +12,7 @@ import {
 } from 'react-native';
 
 import { showLocationOff } from '@/components/location-off-dialog';
+import { ActionConfirmDialog } from '@/components/action-confirm-dialog';
 import { AppBar } from '@/components/app-bar';
 import { BrandMark } from '@/components/brand-mark';
 import { confirmLocationDisclosure } from '@/components/location-disclosure-dialog';
@@ -33,9 +33,12 @@ import {
 } from '@/features/dashboard/dashboard-parts';
 import { useDashboardStore } from '@/features/dashboard/dashboard-store';
 import { DetailsReminder } from '@/features/dashboard/details-reminder';
+import { CancelNotice } from '@/features/dashboard/cancel-notice';
 import { PendingOffersStrip } from '@/features/job/pending-offers-strip';
 import { useNotificationStore } from '@/features/notification/notification-store';
 import type { TripItem } from '@/types/trip';
+import { TruckLoader } from '@/components/truck-loader';
+import { themed } from '@/core/theme/themed';
 
 /** The deliver-all card is a synthetic first row, so the list is heterogeneous. */
 type Row = { kind: 'deliverAll' } | { kind: 'trip'; trip: TripItem };
@@ -49,14 +52,26 @@ export default function DashboardScreen() {
   const inTransitTrips = useDashboardStore((s) => s.inTransitTrips);
   const completedTripCount = useDashboardStore((s) => s.completedTripCount);
   const dutyValue = useDashboardStore((s) => s.selectedDutyValue);
+  const onTripBlock = useDashboardStore((s) => s.onTripBlock);
   const notificationCount = useNotificationStore((s) => s.notificationCount);
+  /**
+   * The speedometer over the page: while the fetch made on opening the
+   * dashboard (or coming back to it) runs, and while a pull-to-refresh runs.
+   * Background refetches (a push, a socket event) stay quiet.
+   */
+  const [pageLoading, setPageLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   // Refetch whenever the dashboard regains focus — returning from a trip
   // detail must show the status the driver just changed. Replaces both the
   // Flutter initState fetch and the goBack() refresh in TripDetail.
   useFocusEffect(
     useCallback(() => {
-      void useDashboardStore.getState().getTrips();
+      setPageLoading(true);
+      void useDashboardStore
+        .getState()
+        .getTrips()
+        .finally(() => setPageLoading(false));
       void useNotificationStore.getState().getNotificationCount();
       // Picks up the admin turning Test location on or off for this driver.
       void useAuthStore.getState().loadProfile();
@@ -160,13 +175,17 @@ export default function DashboardScreen() {
             admin's trip limit, that no new trips come until they are in. */}
         <DetailsReminder hasTrips={!isEmpty} />
 
+        {/* After the driver cancels a trip: how many cancelled this period and
+            how many the limit still allows (set by the trip screen). */}
+        <CancelNotice />
+
         {/* Offers the driver pushed aside. Renders nothing when there are
             none, so the dashboard is unchanged for everyone else. */}
         <PendingOffersStrip />
 
-        {isLoading && isEmpty ? (
+        {isLoading && isEmpty && !pageLoading && !refreshing ? (
           <View style={styles.center}>
-            <ActivityIndicator size="large" color={AppColors.primary} />
+            <TruckLoader />
           </View>
         ) : (
           <FlatList
@@ -178,8 +197,15 @@ export default function DashboardScreen() {
             ListEmptyComponent={<DashboardEmptyView />}
             refreshControl={
               <RefreshControl
-                refreshing={isLoading}
-                onRefresh={() => void useDashboardStore.getState().getTrips()}
+                // The speedometer shows the refresh, not the round spinner.
+                refreshing={false}
+                onRefresh={() => {
+                  setRefreshing(true);
+                  void useDashboardStore
+                    .getState()
+                    .getTrips()
+                    .finally(() => setRefreshing(false));
+                }}
                 colors={[AppColors.primary]}
                 tintColor={AppColors.primary}
               />
@@ -216,13 +242,27 @@ export default function DashboardScreen() {
         )}
       </View>
 
+      {pageLoading || refreshing ? <TruckLoader fill veil /> : null}
+
+      {/* Tried to go off duty on a trip: not until it is delivered. */}
+      <ActionConfirmDialog
+        visible={onTripBlock != null}
+        tone="warning"
+        icon="truck-delivery-outline"
+        title={Strings.dutyOnTripTitle}
+        message={onTripBlock ?? Strings.dutyOnTripMessage}
+        cancelLabel={Strings.dutyOnTripOk}
+        cancelIcon="check"
+        onCancel={() => useDashboardStore.getState().clearOnTripBlock()}
+      />
+
       <Sidebar visible={drawerOpen} onClose={() => setDrawerOpen(false)} />
 
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: AppColors.white },
   body: { flex: 1, paddingVertical: 10 },
   topWrap: { paddingHorizontal: 10 },
@@ -230,4 +270,4 @@ const styles = StyleSheet.create({
   emptyContent: { flexGrow: 1 },
   dutyRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   dutyText: { ...Typography.h4.extraBold, color: AppColors.text, marginLeft: 8, flexShrink: 1 },
-});
+}));

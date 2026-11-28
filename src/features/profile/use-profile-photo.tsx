@@ -15,6 +15,7 @@ import { Typography } from '@/core/constants/typography';
 import { UserRepository } from '@/core/services/user-repository';
 import { useSession } from '@/core/session';
 import { type PhotoAction, PhotoOptionsSheet } from './photo-options-sheet';
+import { themed } from '@/core/theme/themed';
 
 export function useProfilePhoto() {
   /** The photo full screen; opened by tapping it. */
@@ -205,7 +206,7 @@ function PhotoConfirm({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   viewer: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
   viewerImage: { width: '100%', height: '100%' },
   viewerClose: {
@@ -287,4 +288,4 @@ const styles = StyleSheet.create({
     borderColor: Primary.c300,
   },
   confirmAnotherText: { ...Typography.button2.extraBold, color: AppColors.primary },
-});
+}));

@@ -17,6 +17,7 @@ import type { TripDetailsData } from '@/types/trip';
 import { openPhotoViewer } from './photo-viewer';
 import { ProductTable, type ProductRow } from './product-table';
 import { MAX_PHOTOS_PER_SLOT, type TripFiles, useTripDetailStore } from './trip-detail-store';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   details: TripDetailsData | null;
@@ -127,7 +128,7 @@ export function PickupLoadingDetail({ details, files, onUpload, onDelete }: Prop
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: { paddingHorizontal: 15 },
   sectionTitle: { ...Typography.body1.extraBold, color: AppColors.text },
   card: {
@@ -172,4 +173,4 @@ const styles = StyleSheet.create({
   },
   addText: { ...Typography.caption.regular, color: AppColors.primary, marginTop: 2 },
   none: { ...Typography.body2.medium, color: TextShade.c500, paddingVertical: 8 },
-});
+}));

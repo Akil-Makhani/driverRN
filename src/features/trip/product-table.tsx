@@ -9,6 +9,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { AppColors, Primary, TextShade } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 export interface ProductRow {
   label: string;
@@ -65,7 +66,7 @@ function Row({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   table: { borderTopWidth: 1, borderColor: Primary.c300 },
   row: { flexDirection: 'row' },
   cell: {
@@ -80,4 +81,4 @@ const styles = StyleSheet.create({
   headerText: { ...Typography.body2.semiBold, color: TextShade.c700 },
   bodyText: { ...Typography.body2.extraBold, color: AppColors.text },
   totalText: { ...Typography.body2.extraBold, color: AppColors.primary },
-});
+}));

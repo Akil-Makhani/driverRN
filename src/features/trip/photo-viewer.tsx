@@ -24,6 +24,7 @@ import { create } from 'zustand';
 import { AppColors } from '@/core/constants/colors';
 import { Typography } from '@/core/constants/typography';
 import type { TripAttachment } from './trip-detail-store';
+import { themed } from '@/core/theme/themed';
 
 interface ViewerState {
   title: string;
@@ -126,7 +127,7 @@ function Photo({ uri, width, height }: { uri: string; width: number; height: num
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   root: { backgroundColor: 'rgba(0,0,0,0.96)', zIndex: 20, elevation: 20 },
   top: {
     position: 'absolute',
@@ -160,4 +161,4 @@ const styles = StyleSheet.create({
   },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.35)' },
   dotActive: { backgroundColor: AppColors.white, width: 18 },
-});
+}));

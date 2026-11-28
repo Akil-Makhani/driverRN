@@ -22,6 +22,7 @@ import { Typography } from '@/core/constants/typography';
 import { DispatchSocket } from '@/core/realtime/socket';
 import { addressTitle } from '@/core/utils/maps';
 import type { Address, TripDetailsData } from '@/types/trip';
+import { themed } from '@/core/theme/themed';
 
 /** Roughly a 3km box — close enough to read street names, wide enough to orient. */
 const DEFAULT_DELTA = 0.03;
@@ -154,7 +155,7 @@ export function TripLiveMap({ trip }: { trip: TripDetailsData | null }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   wrap: { paddingHorizontal: 10 },
   mapFrame: {
     height: 200,
@@ -174,4 +175,4 @@ const styles = StyleSheet.create({
   pulseLive: { backgroundColor: AppColors.success500 },
   pulseOffline: { backgroundColor: '#F79009' },
   statusText: { ...Typography.caption.semiBold, color: TextShade.c700 },
-});
+}));

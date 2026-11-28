@@ -16,6 +16,7 @@ import { AppColors, Primary } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { useLanguageStore } from '@/core/i18n/language';
 import { privacyPolicyHtml } from '@/core/legal/privacy-policy';
+import { themed } from '@/core/theme/themed';
 
 export default function PrivacyPolicyScreen() {
   const router = useRouter();
@@ -53,7 +54,7 @@ export default function PrivacyPolicyScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: AppColors.white },
   // Bordered, padded container around the page, as in TempoRN.
   card: {
@@ -65,4 +66,4 @@ const styles = StyleSheet.create({
     backgroundColor: AppColors.white,
     overflow: 'hidden',
   },
-});
+}));

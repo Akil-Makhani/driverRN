@@ -12,10 +12,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AppColors, Primary, TextShade } from '@/core/constants/colors';
+import { AppColors, Primary, TextShade, tc } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import type { RegistrationOutcome } from '@/features/auth/registration-store';
+import { themed } from '@/core/theme/themed';
 
 interface Props {
   outcome: RegistrationOutcome | null;
@@ -45,7 +46,7 @@ const LOOK = () => ({
   rejected: {
     icon: 'close-circle-outline',
     tint: AppColors.error500,
-    wash: '#FEF3F2',
+    wash: tc('#FEF3F2'),
     title: Strings.registerRejectedTitle,
   },
   // The form was refused. Red and titled as the error it is — this used to
@@ -54,7 +55,7 @@ const LOOK = () => ({
   exists: {
     icon: 'alert-circle-outline',
     tint: AppColors.error500,
-    wash: '#FEF3F2',
+    wash: tc('#FEF3F2'),
     title: Strings.registerErrorTitle,
   },
   hasAccount: {
@@ -154,7 +155,7 @@ export function RegistrationStatusDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   scrim: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',
@@ -213,4 +214,4 @@ const styles = StyleSheet.create({
   primaryText: { ...Typography.button2.extraBold, color: AppColors.white },
   ghostButton: { alignSelf: 'stretch', marginTop: 8, padding: 12, alignItems: 'center' },
   ghostText: { ...Typography.button2.extraBold, color: TextShade.c700 },
-});
+}));

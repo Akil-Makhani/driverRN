@@ -5,7 +5,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   Keyboard,
   Pressable,
@@ -32,6 +31,8 @@ import {
   SUGGESTION_STRIP_HEIGHT,
   useMobileSuggestions,
 } from '@/features/auth/mobile-suggestions';
+import { TruckLoader } from '@/components/truck-loader';
+import { themed } from '@/core/theme/themed';
 
 const MOBILE_LENGTH = 10;
 
@@ -184,15 +185,13 @@ export default function LoginScreen() {
       ) : null}
 
       {isLoading && (
-        <View style={styles.loadingOverlay} pointerEvents="auto">
-          <ActivityIndicator size="large" color={AppColors.primary} />
-        </View>
+        <TruckLoader overlay />
       )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: AppColors.white },
   // Fills the viewport at rest so the artwork block can push the sheet to the
   // bottom; grows taller and scrolls once the keyboard is up.
@@ -273,10 +272,4 @@ const styles = StyleSheet.create({
     backgroundColor: AppColors.white,
   },
   registerButtonText: { ...Typography.button2.extraBold, color: AppColors.primary },
-  loadingOverlay: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.4)',
-  },
-});
+}));

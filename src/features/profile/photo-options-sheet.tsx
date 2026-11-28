@@ -9,9 +9,10 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DriverAvatar } from '@/components/driver-avatar';
-import { AppColors, Primary, TextShade } from '@/core/constants/colors';
+import { AppColors, Primary, TextShade, tc } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 export type PhotoAction = 'camera' | 'library' | 'view' | 'remove';
 
@@ -52,7 +53,7 @@ export function PhotoOptionsSheet({ visible, hasPhoto, onClose, onAction }: Prop
 
           {confirmRemove ? (
             <View style={styles.confirm}>
-              <View style={[styles.optionIcon, { backgroundColor: '#FEE4E2' }]}>
+              <View style={[styles.optionIcon, { backgroundColor: tc('#FEE4E2') }]}>
                 <Ionicons name="trash" size={22} color={AppColors.error500} />
               </View>
               <Text style={styles.confirmTitle}>{Strings.profilePhotoRemoveConfirm}</Text>
@@ -71,7 +72,7 @@ export function PhotoOptionsSheet({ visible, hasPhoto, onClose, onAction }: Prop
               <Option
                 icon="camera"
                 tint="#1570EF"
-                bg="#D1E9FF"
+                bg={tc('#D1E9FF')}
                 title={Strings.registerPhotoCamera}
                 hint={Strings.profilePhotoCameraHint}
                 onPress={() => choose('camera')}
@@ -79,7 +80,7 @@ export function PhotoOptionsSheet({ visible, hasPhoto, onClose, onAction }: Prop
               <Option
                 icon="images"
                 tint="#7A5AF8"
-                bg="#EBE9FE"
+                bg={tc('#EBE9FE')}
                 title={Strings.registerPhotoGallery}
                 hint={Strings.profilePhotoGalleryHint}
                 onPress={() => choose('library')}
@@ -97,7 +98,7 @@ export function PhotoOptionsSheet({ visible, hasPhoto, onClose, onAction }: Prop
                   <Option
                     icon="trash"
                     tint={AppColors.error500}
-                    bg="#FEE4E2"
+                    bg={tc('#FEE4E2')}
                     title={Strings.profilePhotoRemove}
                     hint={Strings.profilePhotoRemoveHint}
                     danger
@@ -152,7 +153,7 @@ function Option({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: {
     backgroundColor: AppColors.white,
@@ -214,4 +215,4 @@ const styles = StyleSheet.create({
   keepText: { ...Typography.button2.extraBold, color: AppColors.primary },
   removeButton: { backgroundColor: AppColors.error500 },
   removeText: { ...Typography.button2.extraBold, color: AppColors.white },
-});
+}));

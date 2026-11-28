@@ -11,8 +11,9 @@ import { type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppColors, Primary } from '@/core/constants/colors';
+import { AppColors, Primary, tc } from '@/core/constants/colors';
 import { Typography } from '@/core/constants/typography';
+import { themed } from '@/core/theme/themed';
 
 const TOOLBAR_HEIGHT = 56; // Flutter's kToolbarHeight.
 
@@ -43,6 +44,9 @@ export function AppBar({
   centerTitle = true,
 }: Props) {
   const insets = useSafeAreaInsets();
+  // Two icons on the right (the light/dark switch + the bell) need the wider
+  // gutter; both sides take it, so the title stays centred.
+  const wide = leadingExtra ? styles.sideWide : actions ? styles.sideMin : null;
 
   return (
     <View
@@ -52,12 +56,12 @@ export function AppBar({
           paddingTop: insets.top,
           height: TOOLBAR_HEIGHT + insets.top,
           backgroundColor:
-            variant === 'tinted' ? Primary.c100 : AppColors.white,
+            variant === 'tinted' ? Primary.c100 : tc(AppColors.white),
         },
       ]}
     >
       <View style={styles.row}>
-        <View style={[styles.side, leadingExtra ? styles.sideWide : null]}>
+        <View style={[styles.side, wide]}>
           {leading && (
             <Pressable onPress={onLeadingPress} hitSlop={8} style={styles.iconButton}>
               <Ionicons
@@ -78,7 +82,7 @@ export function AppBar({
           )}
         </View>
 
-        <View style={[styles.side, leadingExtra ? styles.sideWide : null, styles.actions]}>
+        <View style={[styles.side, wide, styles.actions]}>
           {actions}
         </View>
       </View>
@@ -86,7 +90,7 @@ export function AppBar({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: {
     // Flutter's elevation: 4.
     elevation: 4,
@@ -106,10 +110,11 @@ const styles = StyleSheet.create({
   // how wide the trailing action is.
   side: { minWidth: 48, flexDirection: 'row', alignItems: 'center' },
   sideWide: { width: 92 },
+  sideMin: { minWidth: 92 },
   actions: { justifyContent: 'flex-end', paddingRight: 13 },
   iconButton: { padding: 12 },
   titleWrap: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   center: { justifyContent: 'center' },
   left: { justifyContent: 'flex-start' },
   title: { ...Typography.h4.extraBold, color: AppColors.text },
-});
+}));

@@ -9,6 +9,7 @@ import { Typography } from '@/core/constants/typography';
 import { type Language, LANGUAGES, useLanguageStore } from '@/core/i18n/language';
 import { UserRepository } from '@/core/services/user-repository';
 import { Preference } from '@/core/storage/preference';
+import { themed } from '@/core/theme/themed';
 
 /**
  * Switches the app at once, then saves the choice on the server so the admin
@@ -55,7 +56,7 @@ export function LanguageOptions({ onChosen }: { onChosen?: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -89,4 +90,4 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: AppColors.primary,
   },
-});
+}));

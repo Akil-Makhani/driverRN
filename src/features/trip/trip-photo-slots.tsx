@@ -24,7 +24,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
-import { AppColors, Primary, TextShade } from '@/core/constants/colors';
+import { AppColors, Primary, TextShade, tc } from '@/core/constants/colors';
 import type { DocumentTypeValue } from '@/core/constants/enums';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
@@ -36,6 +36,7 @@ import {
   type UploadOutcome,
   useTripDetailStore,
 } from './trip-detail-store';
+import { themed } from '@/core/theme/themed';
 
 export interface PhotoSlot {
   type: DocumentTypeValue;
@@ -462,7 +463,7 @@ export function TripPhotoPicker({ tripId }: { tripId: string }) {
                 <Option
                   icon="camera"
                   tint="#1570EF"
-                  bg="#D1E9FF"
+                  bg={tc('#D1E9FF')}
                   title={Strings.registerPhotoCamera}
                   hint={Strings.tripPhotoCameraHint}
                   disabled={uploading != null}
@@ -471,7 +472,7 @@ export function TripPhotoPicker({ tripId }: { tripId: string }) {
                 <Option
                   icon="images"
                   tint="#7A5AF8"
-                  bg="#EBE9FE"
+                  bg={tc('#EBE9FE')}
                   title={Strings.registerPhotoGallery}
                   hint={Strings.tripPhotoGalleryHint}
                   disabled={uploading != null}
@@ -541,7 +542,7 @@ function Option({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   container: {
     marginHorizontal: 16,
     marginTop: 8,
@@ -645,10 +646,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 8,
   },
-});
+}));
 
 /** Same look as the profile photo sheet (features/profile/photo-options-sheet). */
-const pickerStyles = StyleSheet.create({
+const pickerStyles = themed(() => ({
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: {
     position: 'absolute',
@@ -776,9 +777,9 @@ const pickerStyles = StyleSheet.create({
   keepText: { ...Typography.button2.extraBold, color: AppColors.primary },
   removeButton: { backgroundColor: AppColors.error500 },
   removeText: { ...Typography.button2.extraBold, color: AppColors.white },
-});
+}));
 
-const noticeStyles = StyleSheet.create({
+const noticeStyles = themed(() => ({
   layer: { zIndex: 12, elevation: 12, alignItems: 'center', justifyContent: 'center', padding: 24 },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.5)' },
   card: {
@@ -860,4 +861,4 @@ const noticeStyles = StyleSheet.create({
     backgroundColor: Primary.c100,
   },
   secondaryText: { ...Typography.button2.extraBold, color: AppColors.primary },
-});
+}));

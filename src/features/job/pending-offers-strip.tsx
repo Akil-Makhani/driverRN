@@ -28,6 +28,7 @@ import { Typography } from '@/core/constants/typography';
 import { addressTitle } from '@/core/utils/maps';
 import { formatRupees } from '@/core/utils/number-format';
 import { useJobStore } from '@/features/job/job-store';
+import { themed } from '@/core/theme/themed';
 
 export function PendingOffersStrip() {
   const offers = useJobStore((s) => s.offers);
@@ -142,7 +143,7 @@ export function PendingOffersStrip() {
 
 // Deliberately the same numbers as dashboard-cell.tsx: a waiting offer and an
 // accepted trip must sit in one list without a seam between them.
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   heading: {
     ...Typography.overline2.bold,
     color: TextShade.c500,
@@ -189,4 +190,4 @@ const styles = StyleSheet.create({
   actionLabel: { ...Typography.button2.extraBold, color: AppColors.primary },
   timer: { ...Typography.body1.extraBold, color: AppColors.primary },
   timerUrgent: { color: AppColors.error500 },
-});
+}));
