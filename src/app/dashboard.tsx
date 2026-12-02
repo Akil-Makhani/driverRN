@@ -33,6 +33,7 @@ import {
 } from '@/features/dashboard/dashboard-parts';
 import { useDashboardStore } from '@/features/dashboard/dashboard-store';
 import { DetailsReminder } from '@/features/dashboard/details-reminder';
+import { EarningsStrip } from '@/features/dashboard/earnings-strip';
 import { CancelNotice } from '@/features/dashboard/cancel-notice';
 import { PendingOffersStrip } from '@/features/job/pending-offers-strip';
 import { useNotificationStore } from '@/features/notification/notification-store';
@@ -133,7 +134,11 @@ export default function DashboardScreen() {
   const rows: Row[] = [
     ...activeTrips.map((trip) => ({ kind: 'trip' as const, trip })),
     ...inTransitTrips.map((trip) => ({ kind: 'trip' as const, trip })),
-    ...(inTransitTrips.length > 0 ? [{ kind: 'deliverAll' as const }] : []),
+    // Not for tempo trips: each needs the customer's delivery code, entered on
+    // the trip itself, so the server refuses them in DELIVER ALL.
+    ...(inTransitTrips.length > 0 && !inTransitTrips.some((t) => t.orderKind === 'tempo')
+      ? [{ kind: 'deliverAll' as const }]
+      : []),
   ];
 
   const isEmpty = activeTrips.length === 0 && inTransitTrips.length === 0;
@@ -165,6 +170,10 @@ export default function DashboardScreen() {
           />
         }
       />
+
+      {/* Today's / 7 days / month / 3 months earnings; tap to pick the period.
+          Refetched when the completed-trip count moves (a trip delivered). */}
+      <EarningsStrip refreshKey={completedTripCount} />
 
       <View style={styles.body}>
         <View style={styles.topWrap}>

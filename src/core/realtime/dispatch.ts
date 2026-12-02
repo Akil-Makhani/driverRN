@@ -21,6 +21,7 @@ import { Strings } from '../constants/strings';
 import { LocationTracker } from '../services/location-tracker';
 import { NotificationManager, PushType } from '../services/notification-manager';
 import { UserRepository } from '../services/user-repository';
+import { OfferVoice } from '@/core/services/offer-voice';
 import { Siren } from '../services/siren';
 import { Preference } from '../storage/preference';
 import { DispatchSocket } from './socket';
@@ -96,7 +97,13 @@ function registerPushHandling(): void {
       if (type === PushType.jobTaken) store.settle(jobId, 'taken');
       else if (type === PushType.jobCancelled) store.settle(jobId, 'cancelled');
     },
+    // "Mute" on the offer notification: siren and voice stop together; the
+    // offer itself stays open on the dashboard strip.
+    onMute: () => useJobStore.getState().muteRinging(),
   });
+  // The button's label follows the driver's language, which may have changed
+  // since the channel was first set up.
+  void NotificationManager.registerOfferActions();
 }
 
 function enable(): void {
@@ -107,6 +114,8 @@ function enable(): void {
   // Decode the alert clip now, while the driver is looking at the toggle,
   // rather than in the half-second an offer gives them to react.
   Siren.prepare();
+  // And look up which languages this phone can speak the offer in.
+  OfferVoice.prepare();
   // Before any offer can be pushed, make sure the server has this device's
   // current token — going on duty is exactly the moment it starts mattering.
   void UserRepository.registerFcmToken();

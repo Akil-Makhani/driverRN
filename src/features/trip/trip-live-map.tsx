@@ -11,7 +11,8 @@
  * would be worse than the thing every driver already has open.
  */
 import * as Location from 'expo-location';
-import { useEffect, useState } from 'react';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 
@@ -20,7 +21,7 @@ import { TripStatusNumber } from '@/core/constants/enums';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { DispatchSocket } from '@/core/realtime/socket';
-import { addressTitle } from '@/core/utils/maps';
+import { activeDestination, addressTitle } from '@/core/utils/maps';
 import type { Address, TripDetailsData } from '@/types/trip';
 import { themed } from '@/core/theme/themed';
 
@@ -44,6 +45,16 @@ function coordinateOf(
 
 export function TripLiveMap({ trip }: { trip: TripDetailsData | null }) {
   const [region, setRegion] = useState<Region | null>(null);
+  const mapRef = useRef<MapView>(null);
+  /** The driver's own spot, to frame it together with where they are going. */
+  const [me, setMe] = useState<{ latitude: number; longitude: number } | null>(null);
+  // Android snapshots a custom marker once; keep redrawing for a moment so the
+  // label's text and icon are in the bitmap, then stop.
+  const [labelReady, setLabelReady] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLabelReady(true), 1200);
+    return () => clearTimeout(t);
+  }, []);
   const [hasPermission, setHasPermission] = useState(false);
   const [isOnline, setIsOnline] = useState(DispatchSocket.isConnected());
 
@@ -63,6 +74,7 @@ export function TripLiveMap({ trip }: { trip: TripDetailsData | null }) {
       // middle of the ocean and jumps is worse than one that starts stale.
       const cached = await Location.getLastKnownPositionAsync();
       if (!cancelled && cached) {
+        setMe({ latitude: cached.coords.latitude, longitude: cached.coords.longitude });
         setRegion({
           latitude: cached.coords.latitude,
           longitude: cached.coords.longitude,
@@ -75,6 +87,7 @@ export function TripLiveMap({ trip }: { trip: TripDetailsData | null }) {
         accuracy: Location.Accuracy.Balanced,
       }).catch(() => null);
       if (cancelled || !current) return;
+      setMe({ latitude: current.coords.latitude, longitude: current.coords.longitude });
       setRegion({
         latitude: current.coords.latitude,
         longitude: current.coords.longitude,
@@ -94,10 +107,45 @@ export function TripLiveMap({ trip }: { trip: TripDetailsData | null }) {
   const isSharing =
     status >= TripStatusNumber.accepted && status < TripStatusNumber.delivered;
 
+  // Where the driver is going now: the pickup until the load is In Transit,
+  // then the delivery. Only that one is pinned, so the map answers "where do
+  // I go" at a glance.
+  const toDelivery = status >= TripStatusNumber.inTransit;
+  const destAddress = activeDestination(trip);
+  const dest = coordinateOf(destAddress);
+  const destKey = dest ? `${toDelivery}|${dest.latitude},${dest.longitude}` : '';
+
+  // Frame the driver and the destination together, once per destination and
+  // again when the first GPS fix arrives - not on every render, so a driver
+  // panning the map is not pulled back.
+  const framedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!dest || !isSharing) return;
+    const key = `${destKey}|${me ? 1 : 0}`;
+    if (framedFor.current === key) return;
+    framedFor.current = key;
+    const t = setTimeout(() => {
+      if (me) {
+        mapRef.current?.fitToCoordinates([me, dest], {
+          // Wide sides: the destination's label hangs out from its pin.
+          edgePadding: { top: 70, right: 90, bottom: 30, left: 90 },
+          animated: true,
+        });
+      } else {
+        mapRef.current?.animateToRegion(
+          { ...dest, latitudeDelta: DEFAULT_DELTA, longitudeDelta: DEFAULT_DELTA },
+          400,
+        );
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [destKey, me, isSharing]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!isSharing) return null;
 
-  const pickup = coordinateOf(trip?.pickupAddress);
-  const drop = coordinateOf(trip?.deliveries?.[0]?.address);
+  const destColor = toDelivery ? AppColors.error500 : AppColors.success500;
+  const destLabel = toDelivery ? Strings.routeDrop : Strings.routePickup;
+  const destName = addressTitle(destAddress) || (toDelivery ? Strings.offerDrop : Strings.offerPickup);
 
   return (
     <View style={styles.wrap}>
@@ -108,6 +156,7 @@ export function TripLiveMap({ trip }: { trip: TripDetailsData | null }) {
             // Google on both platforms, so the driver sees the same rendering
             // and the same road names as the Maps app they navigate with.
             provider={PROVIDER_GOOGLE}
+            ref={mapRef}
             initialRegion={region}
             // The blue dot is drawn natively from the OS location stream, so
             // the driver's own marker costs no JS and no second GPS watcher
@@ -117,22 +166,34 @@ export function TripLiveMap({ trip }: { trip: TripDetailsData | null }) {
             toolbarEnabled={false}
             loadingEnabled
           >
-            {pickup && (
+            {dest ? (
               <Marker
-                coordinate={pickup}
-                title={addressTitle(trip?.pickupAddress) || Strings.offerPickup}
-                pinColor={AppColors.success500}
-              />
-            )}
-            {drop && (
-              <Marker
-                coordinate={drop}
-                title={
-                  addressTitle(trip?.deliveries?.[0]?.address) || Strings.offerDrop
-                }
-                pinColor={AppColors.error500}
-              />
-            )}
+                key={destKey}
+                coordinate={dest}
+                anchor={{ x: 0.5, y: 1 }}
+                tracksViewChanges={!labelReady}
+                title={destName}
+              >
+                <View style={styles.destMarker}>
+                  <View style={[styles.destLabel, { backgroundColor: destColor }]}>
+                    <MaterialCommunityIcons
+                      name={toDelivery ? 'flag-checkered' : 'package-up'}
+                      size={13}
+                      color="#FFFFFF"
+                    />
+                    <View style={styles.destLabelBody}>
+                      <Text style={styles.destLabelText} numberOfLines={1}>
+                        {destLabel}
+                      </Text>
+                      <Text style={styles.destLabelName} numberOfLines={1}>
+                        {destName}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={[styles.destPointer, { borderTopColor: destColor }]} />
+                </View>
+              </Marker>
+            ) : null}
           </MapView>
         ) : (
           <View style={styles.placeholder}>
@@ -168,6 +229,32 @@ const styles = themed(() => ({
     ...Typography.body2.regular,
     color: TextShade.c600,
     textAlign: 'center',
+  },
+
+  destMarker: { alignItems: 'center' },
+  destLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: 170,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  destLabelBody: { flexShrink: 1 },
+  destLabelText: { ...Typography.caption.extraBold, color: '#FFFFFF' },
+  destLabelName: { ...Typography.caption.semiBold, color: '#FFFFFF' },
+  destPointer: {
+    width: 0,
+    height: 0,
+    marginTop: -1,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderTopWidth: 8,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
   },
 
   statusRow: { flexDirection: 'row', alignItems: 'center', paddingTop: 8 },

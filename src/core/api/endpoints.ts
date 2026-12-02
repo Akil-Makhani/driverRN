@@ -149,6 +149,8 @@ export const ApiUrls = {
   tripLr: (tripId: string) => `/driver/trips/${tripId}/lr`,
   /** What cancelling this trip would cost the driver; see TripCancelInfo. */
   tripCancelInfo: (tripId: string) => `/driver/trips/${tripId}/cancel-info`,
+  /** Checks the customer's 6-digit delivery code from Confirm Delivery. */
+  tripDeliveryCodeCheck: (tripId: string) => `/driver/trips/${tripId}/delivery-code/check`,
   tripStatus: (tripId: string, status: string) =>
     `/driver/trips/${tripId}/${status}`,
   notificationPage: (page: number, perPage: number) =>

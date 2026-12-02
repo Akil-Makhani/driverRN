@@ -22,6 +22,7 @@ import { create } from 'zustand';
 import { JobRepository } from '@/core/services/job-repository';
 import { NotificationManager } from '@/core/services/notification-manager';
 import { useDashboardStore } from '@/features/dashboard/dashboard-store';
+import { OfferVoice } from '@/core/services/offer-voice';
 import { Siren } from '@/core/services/siren';
 import { DispatchSocket, SocketEvent } from '@/core/realtime/socket';
 import { isSuccess } from '@/types/api';
@@ -83,6 +84,12 @@ interface JobState {
   minimise: (jobId: string) => void;
   /** Brings a pushed-aside offer back to the front. */
   restore: (jobId: string) => void;
+  /**
+   * The notification's "Mute" button: silences the siren and the voice for
+   * the offer ringing now. The offer stays open (dashboard strip, and the
+   * notification without the button) for the driver to answer.
+   */
+  muteRinging: () => void;
   accept: (jobId: string) => Promise<void>;
   reject: (jobId: string) => Promise<void>;
   expire: (jobId: string) => void;
@@ -120,20 +127,80 @@ export const useJobStore = create<JobState>((set, get) => {
    * resync) and leaving from five, hand-managing it would guarantee a stuck
    * siren eventually. It rings while an unanswered offer is on screen.
    */
-  const syncSiren = (): void => {
-    const { offers, acceptingId, minimisedIds } = get();
+  const shouldRing = (): boolean => {
+    const { offers, acceptingId, minimisedIds, deadlines } = get();
+    const now = Date.now();
     // Only an offer actually facing the driver rings. A minimised one has been
     // seen and pushed aside; carrying on ringing for it would be nagging, and
     // the driver would just turn the phone down and miss the next one too.
-    const facing = offers.some((o) => !minimisedIds.includes(o.id));
-    // Out of the foreground the offer notification is the alarm. The duty
-    // location service keeps this process and its socket alive behind a locked
-    // screen, so an offer lands here AND as a push, and ringing for both played
-    // two sirens over each other.
-    const inForeground = AppState.currentState === 'active';
-    if (facing && acceptingId === null && inForeground) void Siren.start();
-    else void Siren.stop();
+    // One past its deadline is over even if its expiry timer has not run yet.
+    const facing = offers.some(
+      (o) => !minimisedIds.includes(o.id) && (deadlines[o.id] ?? 0) > now,
+    );
+    // Rings in the background too. On duty the location service keeps this
+    // process alive behind the lock screen and other apps, so the app plays
+    // the siren and the voice itself, and swaps the push's own notification
+    // (whose channel siren would play over ours) for one with a mute button.
+    return facing && acceptingId === null;
   };
+
+  /** The offer facing the driver, if any. */
+  const facingOffer = (): JobOffer | undefined => {
+    const { offers, minimisedIds } = get();
+    return offers.find((o) => !minimisedIds.includes(o.id));
+  };
+
+  /** Which offer the app's own notification is showing, so it is posted once. */
+  let liveNoticeFor: string | null = null;
+  let pushedSweep: ReturnType<typeof setTimeout> | null = null;
+
+  /** Out of the foreground: our notification up, the push's siren down. */
+  const showLiveNotice = (offer: JobOffer): void => {
+    if (liveNoticeFor !== offer.id) {
+      liveNoticeFor = offer.id;
+      const { pickup, drop } = OfferVoice.placeNames(offer);
+      void NotificationManager.showLiveOffer({ id: offer.id, pickup, drop, payout: offer.payout });
+    }
+    void NotificationManager.dismissPushedOfferNotifications();
+    // The push's notification can be posted a moment after the app hears of
+    // the offer (socket first, or FCM shows it after handing it over); sweep
+    // once more so its channel siren does not ring over ours.
+    if (pushedSweep) clearTimeout(pushedSweep);
+    pushedSweep = setTimeout(() => {
+      pushedSweep = null;
+      if (liveNoticeFor) void NotificationManager.dismissPushedOfferNotifications();
+    }, 1500);
+  };
+
+  const hideLiveNotice = (): void => {
+    if (pushedSweep) clearTimeout(pushedSweep);
+    pushedSweep = null;
+    if (liveNoticeFor === null) return;
+    liveNoticeFor = null;
+    void NotificationManager.hideLiveOffer();
+  };
+
+  const syncSiren = (): void => {
+    const facing = facingOffer();
+    if (shouldRing() && facing) {
+      // Read the facing offer out over the lowered siren (pickup, drop,
+      // earning, twice). Does nothing if it is already being or was read.
+      // Before start(), so the siren starts low instead of dipping after a
+      // few seconds at full volume.
+      OfferVoice.announce(facing);
+      void Siren.start();
+      if (AppState.currentState === 'active') hideLiveNotice();
+      else showLiveNotice(facing);
+    } else {
+      void Siren.stop();
+      hideLiveNotice();
+    }
+  };
+
+  // The siren re-checks this on its own every couple of seconds while it
+  // rings, so a way out of an offer that forgot to call syncSiren cannot
+  // leave the phone ringing for an order that is gone.
+  Siren.setGuard(shouldRing);
 
   /** Removes an offer from the queue and forgets its deadline. */
   const drop = (jobId: string): void => {
@@ -232,6 +299,20 @@ export const useJobStore = create<JobState>((set, get) => {
       syncSiren();
     },
 
+    muteRinging() {
+      const facing = facingOffer();
+      if (!facing) return;
+      OfferVoice.markDone(facing);
+      get().minimise(facing.id);
+      if (AppState.currentState !== 'active') {
+        const { pickup, drop } = OfferVoice.placeNames(facing);
+        void NotificationManager.showLiveOffer(
+          { id: facing.id, pickup, drop, payout: facing.payout },
+          { muted: true },
+        );
+      }
+    },
+
     restore(jobId) {
       // A tap that lands as the countdown hits zero must not bring back, and
       // ring for, an offer that is already over.
@@ -297,6 +378,9 @@ export const useJobStore = create<JobState>((set, get) => {
       const wasOnScreen = offers.find((o) => !minimisedIds.includes(o.id))?.id === jobId;
       drop(jobId);
       if (wasOnScreen) showNotice({ offer, outcome: 'expired' });
+      // Nothing left to ring for: take the offer notification out of the tray
+      // too, so its siren cannot carry on behind a closed or locked app.
+      if (get().offers.length === 0) void NotificationManager.dismissOfferNotifications();
       syncSiren();
     },
 

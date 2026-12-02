@@ -41,6 +41,7 @@ import {
 import { ConfirmLoadSheet } from '@/features/trip/confirm-load-sheet';
 import { KnowMoreSheet } from '@/features/trip/know-more-sheet';
 import { LrDocument } from '@/features/trip/lr-document';
+import { LoadTabs } from '@/features/trip/load-tabs';
 import { OrderDetails } from '@/features/trip/order-details';
 import { PickupLoadingDetail } from '@/features/trip/pickup-loading-detail';
 import { ShipmentStatusTracker } from '@/features/trip/shipment-status-tracker';
@@ -69,6 +70,8 @@ export default function TripDetailScreen() {
   const [celebrating, setCelebrating] = useState(false);
   /** What the Confirm Delivery sheet handed over, sent with Delivered. */
   const deliveredLines = useRef<DeliveredLine[] | undefined>(undefined);
+  /** The customer's delivery code, checked by the sheet, sent with Delivered. */
+  const deliveryCode = useRef<string | undefined>(undefined);
 
   const isLoading = useTripDetailStore((s) => s.isLoading);
   const trip = useTripDetailStore((s) => s.tripDetailData);
@@ -214,7 +217,8 @@ export default function TripDetailScreen() {
               proofOfDelivery: asFileList(photos.proof_of_delivery),
             }
           : {};
-        const body = { ...(delivered ? { delivered } : {}), ...proof };
+        const code = deliveryCode.current;
+        const body = { ...(delivered ? { delivered } : {}), ...(code ? { deliveryCode: code } : {}), ...proof };
         if (
           await changeStatus(
             TripStatus.delivered,
@@ -404,38 +408,29 @@ export default function TripDetailScreen() {
               <LrDocument tripId={id} lrNumber={trip?.lrNumber} />
             </View>
 
-            <View style={styles.divider} />
-
-            <View style={styles.section}>
-              <OrderDetails details={trip} />
-            </View>
+            {/* Each block is its own card (features/trip/section-card). */}
+            <OrderDetails details={trip} />
+            {/* Customer's order and the driver's load, one table with tabs. */}
+            <LoadTabs details={trip} />
 
             {trip?.isOrderLoaded && (
-              <>
-                <View style={styles.divider} />
-                <View style={styles.section}>
-                  <PickupLoadingDetail
-                    details={trip}
-                    files={files}
-                    onUpload={(documentType) =>
-                      void useTripDetailStore
-                        .getState()
-                        .pickAndUpload(id, documentType as DocumentTypeValue)
-                    }
-                    onDelete={(documentType, key) =>
-                      void useTripDetailStore
-                        .getState()
-                        .removeAttachment(documentType as DocumentTypeValue, key)
-                    }
-                  />
-                </View>
-              </>
+              <PickupLoadingDetail
+                details={trip}
+                files={files}
+                onUpload={(documentType) =>
+                  void useTripDetailStore
+                    .getState()
+                    .pickAndUpload(id, documentType as DocumentTypeValue)
+                }
+                onDelete={(documentType, key) =>
+                  void useTripDetailStore
+                    .getState()
+                    .removeAttachment(documentType as DocumentTypeValue, key)
+                }
+              />
             )}
 
-            <View style={styles.divider} />
-            <View style={styles.section}>
-              <CompanyDetails details={trip} />
-            </View>
+            <CompanyDetails details={trip} />
           </ScrollView>
 
           <ActionBar
@@ -454,7 +449,10 @@ export default function TripDetailScreen() {
               // A tempo driver first says what was actually handed over; the
               // sheet's CONFIRM then asks the usual "are you sure?".
               deliveredLines.current = undefined;
-              if (loadedLines.length > 0) setDeliverOpen(true);
+              deliveryCode.current = undefined;
+              // Every tempo trip goes through the sheet: it asks for the
+              // customer's delivery code, which Delivered needs.
+              if (isTempo || loadedLines.length > 0) setDeliverOpen(true);
               else setPendingStep('delivered');
             }}
           />
@@ -526,10 +524,12 @@ export default function TripDetailScreen() {
         hasFare={trip?.driverPayout != null}
         tripId={id}
         photoSlots={DELIVERY_PHOTOS()}
+        needsCode={isTempo}
         onCancel={() => setDeliverOpen(false)}
-        onConfirm={(lines) => {
+        onConfirm={(lines, code) => {
           setDeliverOpen(false);
-          deliveredLines.current = lines;
+          deliveredLines.current = lines.length > 0 ? lines : undefined;
+          deliveryCode.current = code;
           setPendingStep('delivered');
         }}
       />
@@ -747,7 +747,6 @@ const styles = themed(() => ({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { paddingVertical: 10, paddingBottom: 40 },
   divider: { height: 10, backgroundColor: Primary.c100, marginVertical: 10 },
-  section: { marginVertical: 5 },
   // Horizontal only: when there is no LR the card renders nothing, and this
   // must not leave a gap behind.
   lrSection: { paddingHorizontal: 15 },

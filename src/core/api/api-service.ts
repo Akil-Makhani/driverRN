@@ -42,6 +42,18 @@ const DRIVER_APP_HEADER: Record<string, string> =
   Application.applicationId === 'com.tilesdrop.partner' ? { 'X-Driver-App': 'market' } : {};
 
 /**
+ * Tells the server this build posts the offer notification itself (with the
+ * siren, the spoken offer and the Mute button — see notification-manager), so
+ * offer pushes should come data-only. A push with a notification block is also
+ * shown by FCM on its own, which put two notifications on the phone: FCM's,
+ * ringing its channel siren, and the app's. A header rather than a body field
+ * because bst-api rejects unknown body keys (Joi), and an older server simply
+ * ignores it and keeps sending the old push. The server stores it on token
+ * registration (PUT /driver/account/fcm-token) and on login.
+ */
+const OFFER_PUSH_HEADER: Record<string, string> = { 'X-Offer-Push': 'data' };
+
+/**
  * Called when the server stops accepting this phone's token.
  *
  * The server keeps one session per driver: logging in on a second phone
@@ -69,6 +81,7 @@ async function request<T = any>(
     'Content-Type': 'application/json',
     Accept: 'application/json',
     ...DRIVER_APP_HEADER,
+    ...OFFER_PUSH_HEADER,
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -148,7 +161,11 @@ async function request<T = any>(
     case 409:
     // 410 Gone joins the group for expired job offers: the offer was real, the
     // driver was simply too late. Same "show the server's message" handling.
-    case 410: {
+    case 410:
+    // 422: a value the server refused (e.g. a wrong delivery code), and 429:
+    // too many tries. Both carry a sentence written for the driver.
+    case 422:
+    case 429: {
       const parsed = parse();
       const message =
         parsed && typeof parsed === 'object' && typeof parsed.message === 'string'

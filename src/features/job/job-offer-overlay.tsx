@@ -182,6 +182,16 @@ export function JobOfferOverlay() {
         : offer.totalWeight != null
           ? { value: `${Math.trunc(offer.totalWeight)} ${Strings.kg}`, label: Strings.offerLoad }
           : null;
+  /** The fare / commission / payout split, on a tempo ring offer that carries it. */
+  const split =
+    offer?.payout != null && offer.tripFare != null && offer.commission != null
+      ? {
+          fare: offer.tripFare,
+          commission: offer.commission,
+          percent: offer.commissionPercent,
+          payout: offer.payout,
+        }
+      : null;
   // The route to draw. Falls back to a straight line between the pins when the
   // server could not route it, which is better than an empty map.
   /**
@@ -386,6 +396,36 @@ export function JobOfferOverlay() {
                     )}
                   </View>
                 )}
+              </View>
+            )}
+
+            {/* Where the money goes: the customer's order, Tiles Drop's
+                commission out of it, and what is left for the driver - the
+                same number as the headline, so the three always add up. */}
+            {split && (
+              <View style={styles.split}>
+                <View style={styles.splitRow}>
+                  <Text style={styles.splitLabel}>{Strings.offerSplitCustomer}</Text>
+                  <Text style={styles.splitValue}>
+                    {`${Strings.rupeesSign}${formatRupees(split.fare)}`}
+                  </Text>
+                </View>
+                <View style={styles.splitRow}>
+                  <Text style={styles.splitLabel}>
+                    {split.percent != null
+                      ? `${Strings.offerSplitCommission} (${split.percent}%)`
+                      : Strings.offerSplitCommission}
+                  </Text>
+                  <Text style={[styles.splitValue, styles.splitCommission]}>
+                    {`− ${Strings.rupeesSign}${formatRupees(split.commission)}`}
+                  </Text>
+                </View>
+                <View style={[styles.splitRow, styles.splitTotalRow]}>
+                  <Text style={styles.splitTotalLabel}>{Strings.offerSplitYou}</Text>
+                  <Text style={styles.splitTotalValue}>
+                    {`${Strings.rupeesSign}${formatRupees(split.payout)}`}
+                  </Text>
+                </View>
               </View>
             )}
 
@@ -663,6 +703,24 @@ const styles = themed(() => ({
     marginTop: 2,
   },
 
+  split: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Primary.c200,
+    backgroundColor: Primary.c100,
+    gap: 6,
+  },
+  splitRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  splitLabel: { ...Typography.body2.semiBold, color: TextShade.c600, flexShrink: 1, marginRight: 8 },
+  splitValue: { ...Typography.body1.bold, color: AppColors.text },
+  splitCommission: { color: AppColors.error500 },
+  splitTotalRow: { borderTopWidth: 1, borderTopColor: Primary.c200, paddingTop: 6 },
+  splitTotalLabel: { ...Typography.body1.extraBold, color: AppColors.text },
+  splitTotalValue: { ...Typography.body1.extraBold, color: AppColors.success500 },
   timeline: { paddingHorizontal: 16, paddingTop: 14 },
   stopRow: { flexDirection: 'row' },
   dot: { width: 12, height: 12, borderRadius: 6, marginTop: 4, marginRight: 12 },

@@ -19,9 +19,14 @@ import { Platform } from 'react-native';
 
 import {
   OFFER_CHANNEL_ID,
+  OFFER_LIVE_CHANNEL_ID,
   RETIRED_CHANNEL_IDS,
 } from '@/core/constants/notification-channels';
+import { Strings } from '@/core/constants/strings';
 import { Preference } from '../storage/preference';
+import { parseJobOffer } from '@/types/job';
+import { announceTripCancel, OfferVoice } from './offer-voice';
+import { Siren } from './siren';
 import { UserRepository } from './user-repository';
 
 /** Matches the AndroidManifest channel the Flutter app declared. */
@@ -73,12 +78,63 @@ const OFFER_TITLE = 'New order available';
 const OFFER_TITLES = new Set<string>([OFFER_TITLE, 'नया ऑर्डर उपलब्ध है', 'નવો ઓર્ડર ઉપલબ્ધ છે']);
 
 
+/**
+ * The app's own offer notification (see showLiveOffer). One fixed id, so a
+ * newer offer replaces it rather than stacking, and so the FCM-posted ones can
+ * be cleared without touching it.
+ */
+const LIVE_OFFER_ID = 'live-offer';
+const LIVE_OFFER_TYPE = 'job_offer_live';
+/** Category carrying the "Mute voice" button, and that button's id. */
+const LIVE_OFFER_CATEGORY = 'offer_live';
+const MUTE_VOICE_ACTION = 'mute_voice';
+
 /** `data.type` on a push, telling the app what the payload is. */
 export const PushType = {
   jobOffer: 'job_offer',
   jobTaken: 'job_taken',
   jobCancelled: 'job_cancelled',
 } as const;
+
+/**
+ * The office sent this driver an order's delivery code (admin Delivery Codes →
+ * Send to driver). Posted by the app with a "Copy code" button; the root's
+ * DeliveryCodeNoticeHost opens the big code popup.
+ */
+export const DELIVERY_CODE_TYPE = 'delivery-code';
+export const DELIVERY_CODE_CATEGORY = 'delivery_code';
+export const COPY_CODE_ACTION = 'copy_code';
+
+/** The "Copy code" button's category, in the driver's language. Idempotent. */
+export async function ensureDeliveryCodeCategory(): Promise<void> {
+  await Notifications.setNotificationCategoryAsync(DELIVERY_CODE_CATEGORY, [
+    {
+      identifier: COPY_CODE_ACTION,
+      buttonTitle: Strings.codeNoticeCopy,
+      options: { opensAppToForeground: true },
+    },
+  ]).catch(() => {});
+}
+
+/**
+ * Pushes this process already put in the tray. The dashboard and the dispatch
+ * layer each register an FCM listener, and both used to post the same push -
+ * two identical notifications for one message.
+ */
+const postedMessageIds = new Set<string>();
+function firstPost(messageId?: string): boolean {
+  if (!messageId) return true;
+  if (postedMessageIds.has(messageId)) return false;
+  postedMessageIds.add(messageId);
+  if (postedMessageIds.size > 200) {
+    const oldest = postedMessageIds.values().next().value;
+    if (oldest) postedMessageIds.delete(oldest);
+  }
+  return true;
+}
+
+/** A trip the driver held was cancelled by the customer or the admin: read it out. */
+const TRIP_CANCEL_TYPES = new Set<string>(['trip-cancelled-by-customer', 'trip-cancelled-by-admin']);
 
 /** Push types the dispatch layer owns, rather than the generic trip-update path. */
 const DISPATCH_TYPES = new Set<string>([
@@ -89,6 +145,87 @@ const DISPATCH_TYPES = new Set<string>([
 
 /** Dispatch pushes that arrive while the app is backgrounded; see register(). */
 let backgroundDispatch: ((type: string, data: Record<string, any>) => void) | null = null;
+/** The running app's "Mute" handler (job store); null in a closed app. */
+let muteHandler: (() => void) | null = null;
+
+/**
+ * A ring started by the push handler in a closed app — no screen, no job
+ * store, only this headless JS. It plays the siren clip once (~29 s) with the
+ * offer read out over it, under the app's own notification with the Mute
+ * button, and keeps the handler's promise open meanwhile so JS keeps running
+ * to stop it (taken / cancelled / Mute). If the driver opens the app, the
+ * app's own ring takes the same siren over and loops it (Siren.start).
+ */
+/** Shortest ring from a closed app, when there is no voice to wait for. */
+const HEADLESS_RING_MIN_MS = 30_000;
+/** The siren at full volume once the voice has finished. */
+const HEADLESS_AFTER_VOICE_MS = 8_000;
+/**
+ * Never longer than this. The headless JS run is cut off at 60 s
+ * (@react-native-firebase messaging_android_headless_task_timeout), and after
+ * that no JS timer would fire to stop a looping siren.
+ */
+const HEADLESS_RING_MAX_MS = 50_000;
+let headless: {
+  jobId: string;
+  offer: ReturnType<typeof parseJobOffer>;
+  /** The offer as the push carried it, to hand to the app's job store. */
+  rawJob: string;
+  timers: ReturnType<typeof setTimeout>[];
+  finish: () => void;
+} | null = null;
+
+function endHeadlessRing(opts: { mutedNotice?: boolean; dropNotice?: boolean } = {}): void {
+  const ring = headless;
+  if (!ring) return;
+  headless = null;
+  ring.timers.forEach(clearTimeout);
+  Siren.setHold(false);
+  // The app opened (on duty, its job store is registered) and owns the siren
+  // and the screen now: leave both alone. Its siren guard stops the siren
+  // within seconds if it has no offer to ring for.
+  if (muteHandler) {
+    ring.finish();
+    return;
+  }
+  void Siren.stop();
+  if (opts.dropNotice) {
+    void NotificationManager.hideLiveOffer();
+  } else if (opts.mutedNotice) {
+    // The offer is still open for a while: keep it in the tray, without the
+    // button, so a tap still opens it.
+    const { pickup, drop } = OfferVoice.placeNames(ring.offer);
+    void NotificationManager.showLiveOffer(
+      { id: ring.jobId, pickup, drop, payout: ring.offer.payout },
+      { muted: true },
+    );
+  }
+  ring.finish();
+}
+
+let responseSub: { remove: () => void } | null = null;
+/** One listener for the Mute button, for both the running and the closed app. */
+function ensureMuteListener(): void {
+  if (responseSub) return;
+  responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
+    if (response.actionIdentifier !== MUTE_VOICE_ACTION) return;
+    if (headless) {
+      OfferVoice.markDone(headless.offer);
+      endHeadlessRing({ mutedNotice: true });
+    }
+    muteHandler?.();
+  });
+}
+
+function parseOfferData(data: Record<string, any>) {
+  if (typeof data.job !== 'string') return null;
+  try {
+    const offer = parseJobOffer(JSON.parse(data.job));
+    return offer.id ? { ...offer, rawJob: data.job as string } : null;
+  } catch {
+    return null;
+  }
+}
 
 /** A tapped push waiting for the router to be ready. Consume with `takePendingTrip`. */
 let pendingTripId: string | null = null;
@@ -165,6 +302,156 @@ export const NotificationManager = {
       lockscreenVisibility:
         Notifications.AndroidNotificationVisibility.PUBLIC,
     });
+
+    // The app's own offer notification: no sound of its own (the app plays
+    // the siren and the voice), but heads-up and on the lock screen.
+    await Notifications.setNotificationChannelAsync(OFFER_LIVE_CHANNEL_ID, {
+      name: 'Live Order Offer',
+      description: 'The order ringing right now, with a button to mute the voice',
+      importance: Notifications.AndroidImportance.MAX,
+      sound: null,
+      enableVibrate: false,
+      showBadge: true,
+      bypassDnd: true,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    });
+    await NotificationManager.registerOfferActions();
+  },
+
+  /** See `headless` above. Resolves when that ring is over. */
+  async ringHeadless(offer: NonNullable<ReturnType<typeof parseOfferData>>): Promise<void> {
+    if (headless) {
+      if (headless.jobId === offer.id) return;
+      endHeadlessRing({ mutedNotice: true });
+    }
+    // First the push's own notification goes, and with it its full-volume
+    // channel siren; then ours starts low under the voice.
+    await NotificationManager.dismissPushedOfferNotifications();
+    OfferVoice.announce(offer);
+    // Loops so it is still there, at full volume, after the voice; ended by
+    // the timers below, always within HEADLESS_RING_MAX_MS.
+    Siren.setHold(true);
+    void Siren.start({ loop: true });
+
+    await NotificationManager.createChannel();
+    ensureMuteListener();
+    const { pickup, drop } = OfferVoice.placeNames(offer);
+    await NotificationManager.showLiveOffer({ id: offer.id, pickup, drop, payout: offer.payout });
+
+    const startedAt = Date.now();
+    await new Promise<void>((resolve) => {
+      const ring = {
+        jobId: offer.id,
+        offer,
+        rawJob: offer.rawJob,
+        finish: resolve,
+        timers: [] as ReturnType<typeof setTimeout>[],
+      };
+      headless = ring;
+      const end = () => {
+        if (headless === ring) endHeadlessRing({ mutedNotice: true });
+      };
+      ring.timers.push(setTimeout(end, HEADLESS_RING_MAX_MS));
+      // FCM may post its own notification just after handing this over.
+      ring.timers.push(
+        setTimeout(() => {
+          if (headless === ring) void NotificationManager.dismissPushedOfferNotifications();
+        }, 1500),
+      );
+      // Both readings in full, then a few seconds of full siren.
+      void OfferVoice.whenIdle().then(() => {
+        if (headless !== ring) return;
+        const left = Math.max(
+          HEADLESS_AFTER_VOICE_MS,
+          HEADLESS_RING_MIN_MS - (Date.now() - startedAt),
+        );
+        ring.timers.push(setTimeout(end, left));
+      });
+    });
+  },
+
+  /** The "Mute" button, in the driver's current language. */
+  async registerOfferActions(): Promise<void> {
+    try {
+      await Notifications.setNotificationCategoryAsync(LIVE_OFFER_CATEGORY, [
+        {
+          identifier: MUTE_VOICE_ACTION,
+          // Android draws no icon on notification buttons, so the icon is
+          // part of the label.
+          buttonTitle: `🔇 ${Strings.offerMuteVoice}`,
+          // Muting must not pull the driver out of whatever app they are in.
+          options: { opensAppToForeground: false },
+        },
+      ]);
+    } catch (e) {
+      if (__DEV__) console.log('registerOfferActions failed:', e);
+    }
+  },
+
+  /**
+   * Shows the offer the app is ringing for while it is not in front: who,
+   * where to, and the pay, with a "Mute voice" button (left out once muted).
+   * Tapping it opens the app on the offer card.
+   */
+  async showLiveOffer(
+    offer: { id: string; pickup: string; drop: string; payout?: number },
+    opts: { muted?: boolean } = {},
+  ): Promise<void> {
+    try {
+      // One line each, so the expanded notification reads like the offer
+      // card: where from, where to, what it pays. Collapsed, the first line
+      // (pickup) shows under the title, which already carries the pay.
+      const pay = offer.payout != null ? `₹${Math.round(offer.payout)}` : '';
+      const lines = [
+        offer.pickup ? `📍 ${Strings.offerLivePickup}: ${offer.pickup}` : '',
+        offer.drop ? `🏁 ${Strings.offerLiveDrop}: ${offer.drop}` : '',
+        pay ? `💰 ${Strings.offerLiveEarning}: ${pay}` : '',
+      ].filter(Boolean);
+      await Notifications.scheduleNotificationAsync({
+        identifier: LIVE_OFFER_ID,
+        content: {
+          title: pay ? `🚚 ${Strings.offerLiveTitle} · ${pay}` : `🚚 ${Strings.offerLiveTitle}`,
+          body: lines.join('\n'),
+          data: { type: LIVE_OFFER_TYPE, jobId: offer.id },
+          priority: Notifications.AndroidNotificationPriority.MAX,
+          sticky: true,
+          ...(opts.muted ? {} : { categoryIdentifier: LIVE_OFFER_CATEGORY }),
+        },
+        trigger: { channelId: OFFER_LIVE_CHANNEL_ID },
+      });
+    } catch (e) {
+      if (__DEV__) console.log('showLiveOffer failed:', e);
+    }
+  },
+
+  /** Takes the app's own offer notification down. */
+  async hideLiveOffer(): Promise<void> {
+    try {
+      await Notifications.dismissNotificationAsync(LIVE_OFFER_ID);
+    } catch {
+      // Not showing.
+    }
+  },
+
+  /**
+   * Clears the offer notifications FCM posted (and with them the channel's
+   * siren), leaving the app's own one. Used once the app is ringing itself.
+   */
+  async dismissPushedOfferNotifications(): Promise<void> {
+    try {
+      const presented = await Notifications.getPresentedNotificationsAsync();
+      const pushed = presented.filter(
+        ({ request: { identifier, content } }) =>
+          identifier !== LIVE_OFFER_ID &&
+          content.data?.type !== LIVE_OFFER_TYPE &&
+          (content.data?.type === PushType.jobOffer || OFFER_TITLES.has(content.title ?? '')),
+      );
+      await Promise.all(
+        pushed.map((n) => Notifications.dismissNotificationAsync(n.request.identifier)),
+      );
+    } catch (e) {
+      if (__DEV__) console.log('dismissPushedOfferNotifications failed:', e);
+    }
   },
 
   /** Where an offer notification is posted. Shared with the background handler. */
@@ -191,6 +478,9 @@ export const NotificationManager = {
     // else in a backgrounded app will stop it — so this is what silences the
     // phones that lost the race.
     if (data.type === PushType.jobTaken || data.type === PushType.jobCancelled) {
+      if (headless && (!data.jobId || String(data.jobId) === headless.jobId)) {
+        endHeadlessRing({ dropNotice: true });
+      }
       await NotificationManager.dismissOfferNotifications();
       // A backgrounded app that is still alive (the duty location service
       // keeps it so) gets this here rather than in onMessage, and its job store
@@ -199,10 +489,62 @@ export const NotificationManager = {
       backgroundDispatch?.(data.type, data);
       return;
     }
+    // The customer or the admin cancelled a trip this driver held. The push
+    // carries its own notification; this reads it out loud, from the lock
+    // screen or a closed app too, and holds a headless run open until done.
+    // A delivery code from the office, data-only: post it with "Copy code".
+    if (data.type === DELIVERY_CODE_TYPE) {
+      if (!message.notification && (data.title || data.body)) {
+        await NotificationManager.createChannel();
+        await ensureDeliveryCodeCategory();
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title: String(data.title ?? ''),
+            body: String(data.body ?? ''),
+            data,
+            categoryIdentifier: DELIVERY_CODE_CATEGORY,
+          },
+          trigger: { channelId: CHANNEL_ID },
+        }).catch(() => {});
+      }
+      return;
+    }
+    if (TRIP_CANCEL_TYPES.has(String(data.type))) {
+      // A data-only push (current builds) has no notification of its own:
+      // post it, on the high-importance channel, before speaking.
+      if (!message.notification && (data.title || data.body)) {
+        await NotificationManager.createChannel();
+        await Notifications.scheduleNotificationAsync({
+          content: { title: String(data.title ?? ''), body: String(data.body ?? ''), data },
+          trigger: { channelId: CHANNEL_ID },
+        }).catch(() => {});
+      }
+      await announceTripCancel(data);
+      return;
+    }
     if (data.type !== PushType.jobOffer) return;
-    if (message.notification) return;
+    // On duty, the app is alive behind the lock screen or another app (the
+    // duty location service keeps it so): hand the offer to the job store,
+    // which rings with the siren and reads it out, and replaces this push's
+    // notification with its own one that has the "Mute voice" button.
+    if (backgroundDispatch) {
+      backgroundDispatch(data.type, data);
+      return;
+    }
     // A push that was in flight at logout: nobody here can take the offer.
     if (!Preference.getAccessToken()) return;
+
+    // The app is closed. The server only offers work to drivers on duty, so
+    // this driver is on duty: ring from here, with the voice, and swap the
+    // push's notification (whose channel siren would play over ours) for the
+    // app's own one with the Mute button. Without the offer inline (too big
+    // for the push) the push's own notification and siren stay as they are.
+    const offer = parseOfferData(data);
+    if (offer) {
+      await NotificationManager.ringHeadless(offer);
+      return;
+    }
+    if (message.notification) return;
 
     // The channel is normally created at first launch, but a push can arrive
     // in a process that has never run the app's startup path. Creating it is
@@ -239,8 +581,11 @@ export const NotificationManager = {
     try {
       const presented = await Notifications.getPresentedNotificationsAsync();
       const offers = presented.filter(
-        ({ request: { content } }) =>
-          content.data?.type === PushType.jobOffer || OFFER_TITLES.has(content.title ?? ''),
+        ({ request: { identifier, content } }) =>
+          identifier === LIVE_OFFER_ID ||
+          content.data?.type === LIVE_OFFER_TYPE ||
+          content.data?.type === PushType.jobOffer ||
+          OFFER_TITLES.has(content.title ?? ''),
       );
       await Promise.all(
         offers.map((n) => Notifications.dismissNotificationAsync(n.request.identifier)),
@@ -317,11 +662,22 @@ export const NotificationManager = {
     onForeground?: () => void;
     onOpen?: (tripId: string | null) => void;
     onDispatch?: (type: string, data: Record<string, any>) => void;
+    /** The "Mute" button on the app's own offer notification. */
+    onMute?: () => void;
   }): () => void {
     // FCM hands a backgrounded-but-alive app's pushes to the background
     // handler, not onMessage; route its dispatch outcomes here too.
     const onDispatch = opts.onDispatch;
     if (onDispatch) backgroundDispatch = onDispatch;
+    // The driver opened the app (say, by tapping the notification) while a
+    // closed-app ring was going: give its offer to the job store at once, so
+    // the store owns the same siren and voice and they carry on without a
+    // break, instead of waiting for the open-jobs request.
+    if (onDispatch && headless) {
+      const ring = headless;
+      onDispatch(PushType.jobOffer, { type: PushType.jobOffer, job: ring.rawJob });
+      Siren.setHold(false);
+    }
 
     const unsubscribeMessage = messaging().onMessage(async (message) => {
       if (__DEV__) console.log('FCM foreground:', message.notification?.title);
@@ -337,17 +693,31 @@ export const NotificationManager = {
         return;
       }
 
+      if (type && TRIP_CANCEL_TYPES.has(type)) void announceTripCancel(data);
+
       opts.onForeground?.();
       // FCM does not raise a system notification for a foreground message, so
       // present one locally to match the Flutter app.
-      const { title, body } = message.notification ?? {};
-      if (title || body) {
+      // A data-only push (a trip cancel) carries its text in `data`.
+      const title = message.notification?.title ?? (typeof data.title === 'string' ? data.title : undefined);
+      const body = message.notification?.body ?? (typeof data.body === 'string' ? data.body : undefined);
+      if ((title || body) && firstPost(message.messageId)) {
+        const isCode = type === DELIVERY_CODE_TYPE;
+        if (isCode) await ensureDeliveryCodeCategory();
         await Notifications.scheduleNotificationAsync({
-          content: { title: title ?? '', body: body ?? '', data: message.data ?? {} },
+          content: {
+            title: title ?? '',
+            body: body ?? '',
+            data: message.data ?? {},
+            ...(isCode ? { categoryIdentifier: DELIVERY_CODE_CATEGORY } : {}),
+          },
           trigger: null,
         });
       }
     });
+
+    ensureMuteListener();
+    if (opts.onMute) muteHandler = opts.onMute;
 
     const unsubscribeOpened = messaging().onNotificationOpenedApp((message) => {
       opts.onOpen?.(tripIdOf(message));
@@ -373,6 +743,7 @@ export const NotificationManager = {
       unsubscribeMessage();
       unsubscribeOpened();
       unsubscribeRefresh();
+      if (opts.onMute && muteHandler === opts.onMute) muteHandler = null;
     };
   },
 } as const;

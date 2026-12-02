@@ -12,10 +12,13 @@
  */
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Alert,
+  Animated,
+  Easing,
   BackHandler,
   FlatList,
   Pressable,
@@ -309,6 +312,52 @@ export default function NotificationsScreen() {
   );
 }
 
+/**
+ * Rings the icon of a notification the driver has not opened yet - a short
+ * bell-like wiggle, then a pause, over and over - so unread ones stand out in
+ * a long list. Stops as soon as it is read (tapping marks it read at once).
+ * Stays still when the phone asks for reduced motion.
+ */
+function WiggleIcon({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const turn = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!active) {
+      turn.setValue(0);
+      return;
+    }
+    let loop: Animated.CompositeAnimation | null = null;
+    let cancelled = false;
+    const step = (toValue: number, duration: number) =>
+      Animated.timing(turn, { toValue, duration, easing: Easing.linear, useNativeDriver: true });
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduce) => {
+        if (cancelled || reduce) return;
+        loop = Animated.loop(
+          Animated.sequence([
+            step(1, 70),
+            step(-1, 140),
+            step(0.7, 120),
+            step(-0.7, 120),
+            step(0.35, 100),
+            step(0, 80),
+            Animated.delay(1400),
+          ]),
+        );
+        loop.start();
+      });
+    return () => {
+      cancelled = true;
+      loop?.stop();
+      turn.setValue(0);
+    };
+  }, [active, turn]);
+
+  const rotate = turn.interpolate({ inputRange: [-1, 1], outputRange: ['-18deg', '18deg'] });
+  return <Animated.View style={{ transform: [{ rotate }] }}>{children}</Animated.View>;
+}
+
 function NotificationCard({
   item,
   selecting,
@@ -352,7 +401,9 @@ function NotificationCard({
         </View>
       ) : (
         <View style={[styles.iconTile, { backgroundColor: look.background }]}>
-          <MaterialCommunityIcons name={look.icon} size={22} color={look.color} />
+          <WiggleIcon active={unread}>
+            <MaterialCommunityIcons name={look.icon} size={22} color={look.color} />
+          </WiggleIcon>
         </View>
       )}
 

@@ -1,8 +1,7 @@
-import messaging from '@react-native-firebase/messaging';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { Fragment, type ReactNode, useCallback, useEffect } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -24,6 +23,7 @@ import { useAppFonts } from '@/core/theme/use-app-fonts';
 import { RegistrationOutcomeHost } from '@/features/auth/registration-outcome-host';
 import { useRegistrationStore } from '@/features/auth/registration-store';
 import { JobOfferOverlay } from '@/features/job/job-offer-overlay';
+import { DeliveryCodeNoticeHost } from '@/features/trip/delivery-code-notice';
 import { OfferCheer } from '@/features/job/offer-cheer';
 
 // Registering the background location task is a side effect of importing the
@@ -35,27 +35,8 @@ import { themed } from '@/core/theme/themed';
 
 SplashScreen.preventAutoHideAsync();
 
-/**
- * FCM background/quit handler. Must be registered at module scope, outside
- * React — mirrors _firebaseMessagingBackgroundHandler in main.dart. The tap
- * itself is handled by the notification hook once the tree is mounted.
- *
- * It used to be a no-op, which was fine when every push carried its own
- * notification block. Broadcast offers may be data-only, and a data-only push
- * shows nothing unless something here posts it — so this is now the path that
- * makes a pocketed phone ring for a new order.
- */
-// Native only. On web there is no Firebase app to attach to, so calling this
-// throws "No Firebase App '[DEFAULT]' has been created" the moment the bundle
-// evaluates — which is what you get for opening the Metro URL in a browser
-// instead of the app. Web is not a target this app supports (MMKV, Maps and
-// the rest are native too); this guard just keeps that mistake from looking
-// like a crash in the app itself.
-if (Platform.OS !== 'web') {
-  messaging().setBackgroundMessageHandler((message) =>
-    NotificationManager.handleBackgroundMessage(message),
-  );
-}
+// The FCM background handler is registered in index.js, before expo-router,
+// so it also exists in a closed app's headless run (which never loads this).
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useAppFonts();
@@ -147,6 +128,9 @@ export default function RootLayout() {
 
           {/* Play's prominent disclosure, before every location prompt. */}
           <LocationDisclosureHost key={`location-disclosure-${look}`} />
+
+          {/* The delivery code the office sent this driver, big, over any screen. */}
+          <DeliveryCodeNoticeHost key={`delivery-code-${look}`} />
 
           {/* Over every screen. The offer card is a Modal, so it draws its own. */}
           <NetworkBanner key={`network-${look}`} />

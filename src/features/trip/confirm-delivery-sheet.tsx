@@ -3,13 +3,24 @@
  * what was loaded. Product and size are fixed by then — only the quantity and
  * weight actually handed over can change, and those go to the admin panel and
  * the customer as the delivered figures.
+ *
+ * Tempo trips also need the customer's 6-digit delivery code (sent to them
+ * when the trip went In Transit). The sheet checks it with the server before
+ * closing, so a wrong code is fixed here; Delivered sends it again and the
+ * server checks it once more.
  */
-import { useEffect, useState } from 'react';
-import { Keyboard, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef,
+} from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { TextShade } from '@/core/constants/colors';
+import { AppColors, Primary, TextShade } from '@/core/constants/colors';
+import { Typography } from '@/core/constants/typography';
+import { AppException } from '@/core/api/errors';
+import { DashboardRepository } from '@/core/services/dashboard-repository';
 import { Strings } from '@/core/constants/strings';
 import type { DispatchedProduct } from '@/types/trip';
 import { loadSheetStyles as styles, NumberField, RowLine } from './confirm-load-sheet';
@@ -39,8 +50,10 @@ interface Props {
   tripId: string;
   /** Photos CONFIRM waits for: the delivery photo and the proof of delivery. */
   photoSlots: PhotoSlot[];
+  /** Ask for the customer's delivery code (tempo trips). */
+  needsCode: boolean;
   onCancel: () => void;
-  onConfirm: (lines: DeliveredLine[]) => void;
+  onConfirm: (lines: DeliveredLine[], deliveryCode?: string) => void;
 }
 
 export function ConfirmDeliverySheet({
@@ -49,22 +62,68 @@ export function ConfirmDeliverySheet({
   hasFare,
   tripId,
   photoSlots,
+  needsCode,
   onCancel,
   onConfirm,
 }: Props) {
   const insets = useSafeAreaInsets();
   const [lines, setLines] = useState<DeliveredLine[]>([]);
+  const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
 
   // Every opening starts from what was loaded, so a cancelled edit is not
   // carried into the next attempt.
   useEffect(() => {
     if (visible) {
       setLines(loaded.map((l) => ({ qty: l.qty ?? 0, weight: l.weight ?? 0 })));
+      setCode('');
+      setCodeError(null);
+      setChecking(false);
     }
   }, [visible, loaded]);
 
   const update = (index: number, change: Partial<DeliveredLine>) =>
     setLines((prev) => prev.map((l, i) => (i === index ? { ...l, ...change } : l)));
+
+  /** The code box sits at the top of the list: bring it into view with its error. */
+  const showCodeError = (message: string) => {
+    setCodeError(message);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
+
+  /**
+   * The delivery code is checked first - it is compulsory, and a wrong code
+   * must say so rather than be hidden behind the photos popup - then the
+   * photos. Nothing is delivered unless the server accepts the code.
+   */
+  const confirm = async () => {
+    if (checking) return;
+    if (needsCode) {
+      if (code.length !== 6) {
+        showCodeError(Strings.deliveryCodeRequired);
+        return;
+      }
+      Keyboard.dismiss();
+      setChecking(true);
+      setCodeError(null);
+      try {
+        await DashboardRepository.checkDeliveryCode(tripId, code);
+      } catch (e) {
+        showCodeError(codeErrorText(e));
+        return;
+      } finally {
+        setChecking(false);
+      }
+    }
+    // Photos are optional at Delivered: the customer's delivery code is the
+    // proof. Only a photo still uploading holds the step up.
+    if (!checkPhotos(photoSlots, Strings.confirmDelivery, Strings.deliveryPhotosRequired, false)) {
+      return;
+    }
+    onConfirm(lines, needsCode ? code : undefined);
+  };
 
   const sum = (rows: { qty?: number; weight?: number }[], key: 'qty' | 'weight') =>
     rows.reduce((total, row) => total + Math.trunc(row[key] ?? 0), 0);
@@ -105,12 +164,36 @@ export function ConfirmDeliverySheet({
           />
 
           <KeyboardAwareScrollView
+            ref={scrollRef}
             style={styles.list}
             contentContainerStyle={styles.listContent}
             bottomOffset={24}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator
           >
+            {/* First, and inside the scroll: outside it the keyboard covered
+                the field and squeezed the rows to a strip. */}
+            {needsCode ? (
+              <View style={codeStyles.box}>
+                <Text style={codeStyles.label}>{Strings.deliveryCodeLabel}</Text>
+                <Text style={codeStyles.hint}>{Strings.deliveryCodeHint}</Text>
+                <TextInput
+                  style={[codeStyles.input, codeError ? codeStyles.inputError : null]}
+                  value={code}
+                  onChangeText={(text) => {
+                    setCode(text.replace(/\D/g, '').slice(0, 6));
+                    if (codeError) setCodeError(null);
+                  }}
+                  placeholder={Strings.deliveryCodePlaceholder}
+                  placeholderTextColor={TextShade.c500}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  returnKeyType="done"
+                  onSubmitEditing={() => void confirm()}
+                />
+                {codeError ? <Text style={codeStyles.error}>{codeError}</Text> : null}
+              </View>
+            ) : null}
             {loaded.map((item, index) => {
               // What actually went on the tempo, which the driver may have
               // changed from the order at Confirm Load.
@@ -146,7 +229,7 @@ export function ConfirmDeliverySheet({
               );
             })}
 
-            <TripPhotoSlots slots={photoSlots} />
+            <TripPhotoSlots slots={photoSlots} optional />
           </KeyboardAwareScrollView>
 
           <View style={styles.actions}>
@@ -154,16 +237,12 @@ export function ConfirmDeliverySheet({
               <Text style={styles.cancelText}>{Strings.cancel}</Text>
             </Pressable>
             <View style={styles.actionGap} />
-            <Pressable
-              onPress={() => {
-                if (!checkPhotos(photoSlots, Strings.confirmDelivery, Strings.deliveryPhotosRequired)) {
-                  return;
-                }
-                onConfirm(lines);
-              }}
-              style={styles.confirmButton}
-            >
-              <Text style={styles.confirmText}>{Strings.confirm}</Text>
+            <Pressable onPress={() => void confirm()} style={styles.confirmButton} disabled={checking}>
+              {checking ? (
+                <ActivityIndicator size="small" color={AppColors.white} />
+              ) : (
+                <Text style={styles.confirmText}>{Strings.confirm}</Text>
+              )}
             </Pressable>
           </View>
         </View>
@@ -174,6 +253,23 @@ export function ConfirmDeliverySheet({
       </View>
     </Modal>
   );
+}
+
+/** The refusal in the driver's language; the server's own sentence is English. */
+function codeErrorText(e: unknown): string {
+  if (!(e instanceof AppException)) return Strings.deliveryCodeCheckFailed;
+  switch (e.code) {
+    case 'DELIVERY_CODE_WRONG':
+      return Strings.deliveryCodeWrong;
+    case 'DELIVERY_CODE_MISSING':
+      return Strings.deliveryCodeRequired;
+    case 'DELIVERY_CODE_LOCKED':
+      return Strings.deliveryCodeLocked;
+    case 'DELIVERY_CODE_JUST_SENT':
+      return Strings.deliveryCodeJustSent;
+    default:
+      return e.message || Strings.deliveryCodeCheckFailed;
+  }
 }
 
 /** Product and size as plain text: fixed at Confirm Load, not editable here. */
@@ -194,4 +290,33 @@ const lockedStyles = themed(() => ({
     backgroundColor: TextShade.c100,
   },
   text: { ...styles.lineLeftText, color: TextShade.c700 },
+}));
+
+const codeStyles = themed(() => ({
+  box: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Primary.c300,
+    backgroundColor: Primary.c100,
+  },
+  label: { ...Typography.body2.extraBold, color: AppColors.text },
+  hint: { ...Typography.body2.medium, color: TextShade.c700, marginTop: 2 },
+  input: {
+    height: 48,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: AppColors.primary,
+    backgroundColor: AppColors.white,
+    ...Typography.h4.bold,
+    letterSpacing: 8,
+    textAlign: 'center' as const,
+    color: AppColors.text,
+  },
+  inputError: { borderColor: AppColors.error500 },
+  error: { ...Typography.body2.semiBold, color: AppColors.error500, marginTop: 6 },
 }));

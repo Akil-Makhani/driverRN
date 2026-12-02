@@ -77,6 +77,14 @@ export interface JobOffer {
    * seconds must not read one as the other.
    */
   fareAmount?: number;
+  /**
+   * The split behind `payout` on a tempo ring offer: the trip fare (with any
+   * customer boost), Tiles Drop's commission out of it and its percent, so
+   * tripFare - commission = payout. Absent on truck offers and older APIs.
+   */
+  tripFare?: number;
+  commission?: number;
+  commissionPercent?: number;
   /** One line of "what am I carrying", e.g. "Cement · 40 bags". */
   productSummary?: string;
 
@@ -114,6 +122,9 @@ export const parseJobOffer = (j: any): JobOffer => ({
   orderKind: (str(j?.orderKind) as JobOrderKind | undefined) ?? 'truck',
   payout: num(j?.payout),
   fareAmount: num(j?.fareAmount),
+  tripFare: num(j?.tripFare),
+  commission: num(j?.commission),
+  commissionPercent: num(j?.commissionPercent),
   productSummary: str(j?.productSummary),
   expiresAt: str(j?.expiresAt),
   acceptUntil: str(j?.acceptUntil),

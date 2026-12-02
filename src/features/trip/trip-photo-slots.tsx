@@ -88,14 +88,23 @@ export function photosComplete(slots: PhotoSlot[]): boolean {
  * Shows the driver why CONFIRM did nothing, and returns false; true when the
  * step may go ahead.
  */
-export function checkPhotos(slots: PhotoSlot[], title: string, missingMessage: string): boolean {
+/**
+ * `required` false (Delivered, since the delivery code): photos may be left
+ * out, but a photo still uploading is waited for so it is not lost.
+ */
+export function checkPhotos(
+  slots: PhotoSlot[],
+  title: string,
+  missingMessage: string,
+  required = true,
+): boolean {
   if (useTripDetailStore.getState().uploading != null) {
     useNoticeStore.setState({
       notice: { kind: 'uploading', title, message: Strings.waitForPhotoUpload, slots },
     });
     return false;
   }
-  if (!photosComplete(slots)) {
+  if (required && !photosComplete(slots)) {
     useNoticeStore.setState({ notice: { kind: 'missing', title, message: missingMessage, slots } });
     return false;
   }
@@ -224,7 +233,7 @@ export function PhotoCheckNotice() {
 }
 
 /** The slot cards: a big tap target per document, with its state in plain sight. */
-export function TripPhotoSlots({ slots }: { slots: PhotoSlot[] }) {
+export function TripPhotoSlots({ slots, optional = false }: { slots: PhotoSlot[]; optional?: boolean }) {
   const files = useTripDetailStore((s) => s.files);
   const uploading = useTripDetailStore((s) => s.uploading);
   const done = slots.filter((s) => files[s.type].length > 0).length;
@@ -233,7 +242,7 @@ export function TripPhotoSlots({ slots }: { slots: PhotoSlot[] }) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>{Strings.tripPhotosTitle}</Text>
+        <Text style={styles.title}>{optional ? Strings.tripPhotosOptionalTitle : Strings.tripPhotosTitle}</Text>
         <View style={[styles.counter, allDone && styles.counterDone]}>
           <Text style={[styles.counterText, allDone && styles.counterTextDone]}>
             {done}/{slots.length}

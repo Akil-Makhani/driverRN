@@ -62,6 +62,14 @@ export const DashboardRepository = {
     return parseTripCancelInfo(await ApiService.get(ApiUrls.tripCancelInfo(tripId)));
   },
 
+  /**
+   * Checks the customer's delivery code before Delivered is sent. Throws the
+   * server's sentence ("Wrong delivery code…") when it is refused.
+   */
+  async checkDeliveryCode(tripId: string, deliveryCode: string): Promise<void> {
+    await ApiService.post(ApiUrls.tripDeliveryCodeCheck(tripId), { deliveryCode });
+  },
+
   /** `body` carries a step's own data, e.g. Delivered's `{ delivered: [...] }`. */
   async statusChanged(
     tripId: string,

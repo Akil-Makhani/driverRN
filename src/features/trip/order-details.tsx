@@ -1,146 +1,143 @@
-/** Port of lib/screens/trip_detail/subview/dynamic_product_table.dart. */
-import { LinearGradient } from 'expo-linear-gradient';
-import { Image, StyleSheet, Text, View } from 'react-native';
+/**
+ * The trip's route: pickup → drop drawn as one route, with the tempo and LR
+ * numbers as small tiles.
+ * (Started as a port of dynamic_product_table.dart.)
+ */
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import type { ComponentProps } from 'react';
+import { Text, View } from 'react-native';
 
-import { Images } from '@/core/constants/assets';
-import { AppColors, GreenGradient, Primary, TextShade } from '@/core/constants/colors';
+import { AppColors, Primary, TextShade } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
-import type { TripDetailsData } from '@/types/trip';
-import { ProductTable, type ProductRow } from './product-table';
+import type { Address, TripDetailsData } from '@/types/trip';
+import { SectionCard } from './section-card';
 import { themed } from '@/core/theme/themed';
 
-/** What the customer ordered, plus the vehicle numbers and drop company. */
+/** "Building, locality, city" with the blanks left out. */
+export const addressLine = (a?: Address): string =>
+  [a?.buildingName, a?.locality, a?.city].map((p) => (p ?? '').trim()).filter(Boolean).join(', ');
+
+/** Pickup → drop, and the tempo / LR numbers. The goods are in LoadTabs. */
 export function OrderDetails({ details }: { details: TripDetailsData | null }) {
-  const requested = details?.productDifferences?.requested ?? [];
-  const deliveries = details?.deliveries ?? [];
-
-  const totalQty = requested.reduce((sum, p) => sum + (p.qty ?? 0), 0);
-  const totalWeight = requested.reduce((sum, p) => sum + (p.weight ?? 0), 0);
-
-  const rows: ProductRow[] = requested.map((p) => ({
-    label: `${p.product?.name ?? ''}${p.subItem ? ` ${p.subItem.name ?? ''}` : ''}`,
-    qty: `${Math.trunc(p.qty ?? 0)}Box`,
-    weight: `${Math.trunc(p.weight ?? 0)}KG`,
-  }));
+  const drop = details?.deliveries?.[0]?.address;
+  const pickup = details?.pickupAddress;
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.sectionTitle}>{Strings.orderDetails}</Text>
+    <SectionCard icon="map-marker-path" title={Strings.tripRoute}>
+      <RouteStop
+        kind="pickup"
+        label={Strings.routePickup}
+        company={pickup?.companyName}
+        line={addressLine(pickup)}
+      />
+      <View style={styles.routeLine} />
+      <RouteStop
+        kind="drop"
+        label={Strings.routeDrop}
+        company={drop?.companyName}
+        line={addressLine(drop)}
+      />
 
-      <View style={styles.card}>
-        <LinearGradient
-          colors={GreenGradient.colors}
-          locations={GreenGradient.locations}
-          start={GreenGradient.start}
-          end={GreenGradient.end}
-          style={styles.cardHeader}
-        >
-          <Image source={Images.greenIcon} style={styles.cardIcon} />
-          <Text style={styles.cardTitle}>
-            {details?.pickupAddress?.companyName ?? ''}
-          </Text>
-        </LinearGradient>
-
-        {requested.length > 0 && (
-          <ProductTable
-            rows={rows}
-            total={{
-              label: Strings.total,
-              qty: `${Math.trunc(totalQty)}Box`,
-              weight: `${Math.trunc(totalWeight)}KG`,
-            }}
-          />
-        )}
-      </View>
-
-      <View style={styles.numbersRow}>
-        <NumberBlock label={Strings.tempoNumber} value={details?.tempoNumber} />
+      <View style={styles.tiles}>
+        <InfoTile icon="truck-outline" label={Strings.tempoNumber} value={details?.tempoNumber} />
         {/* A tempo trip has no truck; the server fills this with the tempo's
-            own number, so it only repeated the block before it. */}
-        {details?.orderKind !== 'tempo' && (
-          <NumberBlock label={Strings.truckNumber} value={details?.truckNumber} />
-        )}
-        <NumberBlock label={Strings.lrNumber} value={details?.lrNumber} />
+            own number, so it only repeated the tile before it. */}
+        {details?.orderKind !== 'tempo' ? (
+          <InfoTile icon="truck-trailer" label={Strings.truckNumber} value={details?.truckNumber} />
+        ) : null}
+        <InfoTile icon="file-document-outline" label={Strings.lrNumber} value={details?.lrNumber} />
       </View>
+    </SectionCard>
+  );
+}
 
-      {deliveries.length > 0 && (
-        <LinearGradient
-          colors={GreenGradient.colors}
-          locations={GreenGradient.locations}
-          start={GreenGradient.start}
-          end={GreenGradient.end}
-          style={styles.dropRow}
-        >
-          <Image source={Images.locationRed} style={styles.dropIcon} />
-          <Text style={styles.dropText}>
-            {deliveries[0].address?.companyName ?? ''}
-          </Text>
-        </LinearGradient>
-      )}
+function RouteStop({
+  kind,
+  label,
+  company,
+  line,
+}: {
+  kind: 'pickup' | 'drop';
+  label: string;
+  company?: string;
+  line: string;
+}) {
+  const color = kind === 'pickup' ? AppColors.success500 : AppColors.error500;
+  return (
+    <View style={styles.stop}>
+      <View style={[styles.stopDot, { borderColor: color }]}>
+        <MaterialCommunityIcons
+          name={kind === 'pickup' ? 'package-up' : 'map-marker'}
+          size={14}
+          color={color}
+        />
+      </View>
+      <View style={styles.stopText}>
+        <Text style={[styles.stopLabel, { color }]}>{label}</Text>
+        <Text style={styles.stopCompany}>{company || '—'}</Text>
+        {line ? <Text style={styles.stopLine}>{line}</Text> : null}
+      </View>
     </View>
   );
 }
 
-function NumberBlock({ label, value }: { label: string; value?: string }) {
+function InfoTile({
+  icon,
+  label,
+  value,
+}: {
+  icon: ComponentProps<typeof MaterialCommunityIcons>['name'];
+  label: string;
+  value?: string;
+}) {
   return (
-    <View style={styles.numberBlock}>
-      <Text style={styles.numberLabel}>{label}</Text>
-      <Text style={styles.numberValue}>{value ?? ''}</Text>
+    <View style={styles.tile}>
+      <View style={styles.tileHead}>
+        <MaterialCommunityIcons name={icon} size={14} color={TextShade.c700} />
+        <Text style={styles.tileLabel} numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+      <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>
+        {value || '—'}
+      </Text>
     </View>
   );
 }
 
 const styles = themed(() => ({
-  container: { paddingHorizontal: 15 },
-  sectionTitle: { ...Typography.body1.extraBold, color: AppColors.text },
-  card: {
-    marginTop: 10,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: Primary.c300,
-    overflow: 'hidden',
-  },
-  cardHeader: {
-    flexDirection: 'row',
+  stop: { flexDirection: 'row', alignItems: 'flex-start' },
+  stopDot: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
     alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: AppColors.white,
+  },
+  // The dashed line joining the pickup dot to the drop dot.
+  routeLine: {
+    marginLeft: 13,
+    height: 18,
+    borderLeftWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: Primary.c300,
+  },
+  stopText: { flex: 1, marginLeft: 10 },
+  stopLabel: { ...Typography.caption.extraBold, letterSpacing: 0.8 },
+  stopCompany: { ...Typography.body1.extraBold, color: AppColors.text, marginTop: 1 },
+  stopLine: { ...Typography.body2.medium, color: TextShade.c700, marginTop: 1 },
+  tiles: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  tile: {
+    flex: 1,
     paddingHorizontal: 10,
-    paddingVertical: 15,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: Primary.c100,
   },
-  cardIcon: { width: 25, height: 25, resizeMode: 'contain' },
-  cardTitle: {
-    ...Typography.body1.extraBold,
-    color: AppColors.text,
-    flex: 1,
-    marginLeft: 12,
-  },
-  numbersRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 10,
-  },
-  numberBlock: { flex: 1 },
-  numberLabel: { ...Typography.body2.semiBold, color: TextShade.c700 },
-  numberValue: {
-    ...Typography.subtitle2.extraBold,
-    color: AppColors.text,
-    marginTop: 2,
-  },
-  dropRow: {
-    marginTop: 15,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: Primary.c300,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  dropIcon: { width: 24, height: 24, resizeMode: 'contain' },
-  dropText: {
-    ...Typography.body1.extraBold,
-    color: AppColors.text,
-    flex: 1,
-    marginLeft: 10,
-  },
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  tileLabel: { ...Typography.caption.semiBold, color: TextShade.c700, flexShrink: 1 },
+  tileValue: { ...Typography.body1.extraBold, color: AppColors.text, marginTop: 2 },
 }));
