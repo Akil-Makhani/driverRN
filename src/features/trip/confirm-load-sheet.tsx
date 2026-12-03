@@ -13,20 +13,24 @@ import {
   Keyboard,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import {
-  KeyboardAwareScrollView,
-  type KeyboardAwareScrollViewRef,
+  KeyboardAvoidingView,
+  KeyboardEvents,
+  useKeyboardState,
 } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppColors, Primary, TextShade } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
+import { localDigits } from '@/core/i18n/language';
+import { digitsOnly } from '@/core/utils/number-format';
 import { useDashboardStore } from '@/features/dashboard/dashboard-store';
 import { type DispatchedProduct, offeredIn, type Product, type RequestedProduct } from '@/types/trip';
 import { LoadChangeNotice } from './load-change-notice';
@@ -129,7 +133,8 @@ export function ConfirmLoadSheet({
   // not sent with the load.
   // const majuriCharge = useTripDetailStore((s) => s.majuriCharge);
   // const kataparchiCharge = useTripDetailStore((s) => s.kataparchiCharge);
-  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const { contentRef, keyboardOpen } = useSheetKeyboard(scrollRef);
   /** Set by Add Item, so the list follows the new row once it has laid out. */
   const scrollToNewRow = useRef(false);
 
@@ -159,7 +164,14 @@ export function ConfirmLoadSheet({
         if (!closePhotoPicker()) onCancel();
       }}
     >
-      <View style={styles.scrim}>
+      {/* The whole sheet rides up on the keyboard, so the field being typed
+          in, the rows around it and Confirm all stay in view. Earlier the
+          sheet stayed put and a keyboard-aware list padded its end by the
+          keyboard height: Confirm sat behind the keyboard and the list
+          scrolled into a blank strip. keyboard-controller's version, because
+          React Native's own KeyboardAvoidingView does nothing in a Modal now
+          that the app draws edge to edge. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.scrim}>
         {/* A tap outside the sheet closes it, as the delivery sheet does. The
             edits live in the store, so nothing typed is lost. */}
         <Pressable
@@ -172,7 +184,7 @@ export function ConfirmLoadSheet({
 
         {/* Capped at 90% of a full-screen parent, so rows beyond that scroll
             instead of pushing the sheet off the top of the screen. */}
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 10 }]}>
+        <View style={[styles.sheet, { paddingBottom: (keyboardOpen ? 0 : insets.bottom) + 10 }]}>
           <View style={styles.handle} />
           <Text style={styles.title}>{Strings.confirmLoad}</Text>
 
@@ -190,18 +202,13 @@ export function ConfirmLoadSheet({
             hasFare={hasFare}
           />
 
-          {/* Keyboard-aware rather than a plain list: the app draws edge to
-              edge, so Android no longer shrinks the window for the keyboard,
-              and inside a Modal the old KeyboardAvoidingView did nothing — the
-              field being typed in sat behind the keyboard with no way to reach
-              it. This scrolls whichever field has focus to just above the
-              keyboard, and pads the end so every row and both charges can be
-              scrolled up past it. The charges live inside it for that reason. */}
-          <KeyboardAwareScrollView
+          {/* Shrinks when the sheet rides up on the keyboard, and Android
+              scrolls the focused field back into view. The charges live inside
+              it so every row and both charges can be reached while typing. */}
+          <ScrollView
             ref={scrollRef}
             style={styles.list}
             contentContainerStyle={styles.listContent}
-            bottomOffset={24}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator
             onContentSizeChange={() => {
@@ -210,6 +217,7 @@ export function ConfirmLoadSheet({
               scrollRef.current?.scrollToEnd({ animated: true });
             }}
           >
+            <View ref={contentRef}>
             {/* Driven by dispatchItems: it holds a row per customer line *plus*
                 any the driver added, so it is the longer of the two arrays. */}
             {dispatchItems.map((item, index) => (
@@ -248,7 +256,8 @@ export function ConfirmLoadSheet({
               />
             </View>
             */}
-          </KeyboardAwareScrollView>
+            </View>
+          </ScrollView>
 
           <View style={styles.actions}>
             <Pressable onPress={onCancel} style={styles.cancelButton}>
@@ -309,7 +318,7 @@ export function ConfirmLoadSheet({
         {photoSlots?.length ? <PhotoCheckNotice /> : null}
         {photoSlots?.length ? <TripPhotoPicker tripId={tripId} /> : null}
         {photoSlots?.length ? <PhotoViewer /> : null}
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -454,6 +463,43 @@ function LoadRow({
   );
 }
 
+/**
+ * Keyboard handling shared by the load and delivery sheets, which sit in a
+ * Modal and ride up on the keyboard (KeyboardAvoidingView).
+ *
+ * - Once the keyboard is up, the list scrolls so the field being typed in sits
+ *   at the top of what is left of it. Android's own focus scrolling ran before
+ *   the sheet shrank and left the field scrolled out of sight.
+ * - `keyboardOpen` drops the bottom safe-area padding: the keyboard already
+ *   covers the navigation bar, so the padding showed as a gap above it.
+ *
+ * Wrap the list's children in a View with `contentRef`; the field's position
+ * is measured against it.
+ */
+export function useSheetKeyboard(scrollRef: React.RefObject<ScrollView | null>) {
+  const contentRef = useRef<View>(null);
+  const keyboardOpen = useKeyboardState((state) => state.isVisible);
+
+  useEffect(() => {
+    const sub = KeyboardEvents.addListener('keyboardDidShow', () => {
+      // A frame for the sheet's new height to lay out first.
+      requestAnimationFrame(() => {
+        const input = TextInput.State.currentlyFocusedInput();
+        const content = contentRef.current;
+        if (!input || !content) return;
+        input.measureLayout(
+          content,
+          (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true }),
+          () => {}, // The field is not in this list (it is elsewhere in the sheet).
+        );
+      });
+    });
+    return () => sub.remove();
+  }, [scrollRef]);
+
+  return { contentRef, keyboardOpen };
+}
+
 export function RowLine({ left, right }: { left: string; right: React.ReactNode }) {
   return (
     <View style={styles.line}>
@@ -479,10 +525,13 @@ export function NumberField({
       // or removed after mount kept the previous row's text while the store
       // held something else. A blank shows for 0 so an added line reads as
       // empty-and-required rather than a filled-in zero.
-      value={value ? String(Math.trunc(value)) : ''}
-      placeholder="0"
+      // Shown in the driver's script (२५ in Hindi); the store keeps a number.
+      // digitsOnly reads ASCII and Devanagari/Gujarati digits alike, so a
+      // Hindi keyboard or a mixed "२5" still parses.
+      value={value ? localDigits(String(Math.trunc(value))) : ''}
+      placeholder={localDigits('0')}
       placeholderTextColor={TextShade.c500}
-      onChangeText={(text) => onChange(Number.parseInt(text, 10) || 0)}
+      onChangeText={(text) => onChange(Number.parseInt(digitsOnly(text, 9), 10) || 0)}
       keyboardType="number-pad"
       returnKeyType="done"
       onSubmitEditing={Keyboard.dismiss}

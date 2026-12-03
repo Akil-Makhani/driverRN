@@ -48,13 +48,19 @@ export function TripLiveMap({ trip }: { trip: TripDetailsData | null }) {
   const mapRef = useRef<MapView>(null);
   /** The driver's own spot, to frame it together with where they are going. */
   const [me, setMe] = useState<{ latitude: number; longitude: number } | null>(null);
-  // Android snapshots a custom marker once; keep redrawing for a moment so the
-  // label's text and icon are in the bitmap, then stop.
-  const [labelReady, setLabelReady] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setLabelReady(true), 1200);
-    return () => clearTimeout(t);
-  }, []);
+  const [mapReady, setMapReady] = useState(false);
+  /**
+   * Android draws a custom marker into a bitmap and shows that bitmap until
+   * told to redraw. The label is redrawn for a while and then frozen, but only
+   * for the label it was frozen for (`frozenFor`): a new destination or name
+   * redraws again on its own.
+   *
+   * The wait starts once the map is ready, not when the screen opens. The map
+   * waits for a GPS fix first, so a timer started at mount often ran out
+   * before the marker existed, and the frozen bitmap was an empty red or
+   * green box with no flag or name.
+   */
+  const [frozenFor, setFrozenFor] = useState<string | null>(null);
   const [hasPermission, setHasPermission] = useState(false);
   const [isOnline, setIsOnline] = useState(DispatchSocket.isConnected());
 
@@ -141,11 +147,18 @@ export function TripLiveMap({ trip }: { trip: TripDetailsData | null }) {
     return () => clearTimeout(t);
   }, [destKey, me, isSharing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!isSharing) return null;
-
   const destColor = toDelivery ? AppColors.error500 : AppColors.success500;
   const destLabel = toDelivery ? Strings.routeDrop : Strings.routePickup;
   const destName = addressTitle(destAddress) || (toDelivery ? Strings.offerDrop : Strings.offerPickup);
+  const labelKey = `${destKey}|${destName}|${isSharing}`;
+
+  useEffect(() => {
+    if (!mapReady || !destKey) return;
+    const t = setTimeout(() => setFrozenFor(labelKey), 2000);
+    return () => clearTimeout(t);
+  }, [mapReady, labelKey, destKey]);
+
+  if (!isSharing) return null;
 
   return (
     <View style={styles.wrap}>
@@ -165,13 +178,14 @@ export function TripLiveMap({ trip }: { trip: TripDetailsData | null }) {
             showsMyLocationButton
             toolbarEnabled={false}
             loadingEnabled
+            onMapReady={() => setMapReady(true)}
           >
             {dest ? (
               <Marker
                 key={destKey}
                 coordinate={dest}
                 anchor={{ x: 0.5, y: 1 }}
-                tracksViewChanges={!labelReady}
+                tracksViewChanges={frozenFor !== labelKey}
                 title={destName}
               >
                 <View style={styles.destMarker}>

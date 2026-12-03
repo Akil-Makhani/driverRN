@@ -10,11 +10,18 @@
  * server checks it once more.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
-  KeyboardAwareScrollView,
-  type KeyboardAwareScrollViewRef,
-} from 'react-native-keyboard-controller';
+  ActivityIndicator,
+  Keyboard,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppColors, Primary, TextShade } from '@/core/constants/colors';
@@ -22,8 +29,15 @@ import { Typography } from '@/core/constants/typography';
 import { AppException } from '@/core/api/errors';
 import { DashboardRepository } from '@/core/services/dashboard-repository';
 import { Strings } from '@/core/constants/strings';
+import { localDigits } from '@/core/i18n/language';
+import { digitsOnly } from '@/core/utils/number-format';
 import type { DispatchedProduct } from '@/types/trip';
-import { loadSheetStyles as styles, NumberField, RowLine } from './confirm-load-sheet';
+import {
+  loadSheetStyles as styles,
+  NumberField,
+  RowLine,
+  useSheetKeyboard,
+} from './confirm-load-sheet';
 import { LoadChangeNotice } from './load-change-notice';
 import { PhotoViewer } from './photo-viewer';
 import {
@@ -71,7 +85,8 @@ export function ConfirmDeliverySheet({
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
-  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const { contentRef, keyboardOpen } = useSheetKeyboard(scrollRef);
 
   // Every opening starts from what was loaded, so a cancelled edit is not
   // carried into the next attempt.
@@ -138,7 +153,14 @@ export function ConfirmDeliverySheet({
         if (!closePhotoPicker()) onCancel();
       }}
     >
-      <View style={styles.scrim}>
+      {/* The whole sheet rides up on the keyboard, so the field being typed
+          in, the rows around it and Confirm all stay in view. Earlier the
+          sheet stayed put and a keyboard-aware list padded its end by the
+          keyboard height: Confirm sat behind the keyboard and the list
+          scrolled into a blank strip. keyboard-controller's version, because
+          React Native's own KeyboardAvoidingView does nothing in a Modal now
+          that the app draws edge to edge. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.scrim}>
         {/* A tap outside the sheet closes it, as the step dialogs do. Nothing
             is lost: every opening starts again from what was loaded. */}
         <Pressable
@@ -149,7 +171,7 @@ export function ConfirmDeliverySheet({
           }}
         />
 
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + 10 }]}>
+        <View style={[styles.sheet, { paddingBottom: (keyboardOpen ? 0 : insets.bottom) + 10 }]}>
           <View style={styles.handle} />
           <Text style={styles.title}>{Strings.confirmDelivery}</Text>
 
@@ -163,14 +185,14 @@ export function ConfirmDeliverySheet({
             hasFare={hasFare}
           />
 
-          <KeyboardAwareScrollView
+          <ScrollView
             ref={scrollRef}
             style={styles.list}
             contentContainerStyle={styles.listContent}
-            bottomOffset={24}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator
           >
+            <View ref={contentRef}>
             {/* First, and inside the scroll: outside it the keyboard covered
                 the field and squeezed the rows to a strip. */}
             {needsCode ? (
@@ -179,9 +201,11 @@ export function ConfirmDeliverySheet({
                 <Text style={codeStyles.hint}>{Strings.deliveryCodeHint}</Text>
                 <TextInput
                   style={[codeStyles.input, codeError ? codeStyles.inputError : null]}
-                  value={code}
+                  // The driver sees the code in their own script (२६३५४४);
+                  // `code` stays ASCII for the server.
+                  value={localDigits(code)}
                   onChangeText={(text) => {
-                    setCode(text.replace(/\D/g, '').slice(0, 6));
+                    setCode(digitsOnly(text, 6));
                     if (codeError) setCodeError(null);
                   }}
                   placeholder={Strings.deliveryCodePlaceholder}
@@ -208,7 +232,7 @@ export function ConfirmDeliverySheet({
                   <RowLine left={Strings.product} right={<Locked text={product} />} />
                   {size ? <RowLine left={Strings.size} right={<Locked text={size} />} /> : null}
                   <RowLine
-                    left={`${Math.trunc(item.qty ?? 0)}`}
+                    left={localDigits(`${Math.trunc(item.qty ?? 0)}`)}
                     right={
                       <NumberField
                         value={lines[index]?.qty}
@@ -217,7 +241,7 @@ export function ConfirmDeliverySheet({
                     }
                   />
                   <RowLine
-                    left={`${Math.trunc(item.weight ?? 0)}KG`}
+                    left={localDigits(`${Math.trunc(item.weight ?? 0)}KG`)}
                     right={
                       <NumberField
                         value={lines[index]?.weight}
@@ -230,7 +254,8 @@ export function ConfirmDeliverySheet({
             })}
 
             <TripPhotoSlots slots={photoSlots} optional />
-          </KeyboardAwareScrollView>
+            </View>
+          </ScrollView>
 
           <View style={styles.actions}>
             <Pressable onPress={onCancel} style={styles.cancelButton}>
@@ -250,7 +275,7 @@ export function ConfirmDeliverySheet({
         <PhotoCheckNotice />
         <TripPhotoPicker tripId={tripId} />
         <PhotoViewer />
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
