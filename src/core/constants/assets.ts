@@ -27,6 +27,8 @@ export const Images = {
   splashLogo: require('../../../assets/images/splash_logo.png'),
   appMark: require('../../../assets/images/icon/app_mark.png'),
   truck: require('../../../assets/images/truck.png'),
+  /** The driver's tempo seen from above, nose up, for the trip map. */
+  tempoTop: require('../../../assets/images/tempo_top.png'),
   truckImage: require('../../../assets/images/truck_image.png'),
   umbrella: require('../../../assets/images/umbrella.png'),
   wallet: require('../../../assets/images/wallet.png'),

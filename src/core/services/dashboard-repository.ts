@@ -57,6 +57,26 @@ export const DashboardRepository = {
     return parseTripLrLinks(await ApiService.get(ApiUrls.tripLr(tripId)));
   },
 
+  /**
+   * The road route from where the driver is to the trip's pickup (until In
+   * Transit) or drop, for the line on the trip map. `polyline` is null when the
+   * server only has a straight-line estimate.
+   */
+  async getTripRoute(
+    tripId: string,
+    lat: number,
+    lng: number,
+  ): Promise<{ to?: string; distanceKm?: number; durationMin?: number; polyline: string | null }> {
+    const j: any = await ApiService.get(ApiUrls.tripRoute(tripId, lat, lng));
+    const d = j?.data ?? {};
+    return {
+      to: typeof d.to === 'string' ? d.to : undefined,
+      distanceKm: typeof d.distanceKm === 'number' ? d.distanceKm : undefined,
+      durationMin: typeof d.durationMin === 'number' ? d.durationMin : undefined,
+      polyline: typeof d.polyline === 'string' && d.polyline ? d.polyline : null,
+    };
+  },
+
   /** The cancel charge, read when the Cancel Trip popup opens. */
   async getCancelInfo(tripId: string): Promise<TripCancelInfo> {
     return parseTripCancelInfo(await ApiService.get(ApiUrls.tripCancelInfo(tripId)));

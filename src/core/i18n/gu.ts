@@ -101,6 +101,7 @@ export const gu: Translations = {
   statusPickup: 'પિકઅપ',
   statusInTransit: 'રસ્તામાં',
   statusDelivered: 'ડિલિવર્ડ',
+  mapYouAreHere: 'તમે અહીં છો',
   tripCancelledTitle: 'ટ્રિપ કેન્સલ થઈ ગઈ',
   orderCancelledTitle: 'ઓર્ડર કેન્સલ થઈ ગયો',
   cancelledByYouDesc: 'તમે આ ટ્રિપ કેન્સલ કરી છે.',

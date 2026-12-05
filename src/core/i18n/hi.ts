@@ -101,6 +101,7 @@ export const hi: Translations = {
   statusPickup: 'पिकअप',
   statusInTransit: 'रास्ते में',
   statusDelivered: 'डिलीवर्ड',
+  mapYouAreHere: 'आप यहाँ हैं',
   tripCancelledTitle: 'ट्रिप कैंसल हो गई',
   orderCancelledTitle: 'ऑर्डर कैंसल हो गया',
   cancelledByYouDesc: 'आपने यह ट्रिप कैंसल की है।',

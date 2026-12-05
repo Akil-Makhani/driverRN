@@ -143,6 +143,7 @@ export const en = {
   statusPickup: 'Pickup',
   statusInTransit: 'In Transit',
   statusDelivered: 'Delivered',
+  mapYouAreHere: 'You are here',
   tripCancelledTitle: 'Trip Cancelled',
   orderCancelledTitle: 'Order Cancelled',
   cancelledByYouDesc: 'You cancelled this trip.',

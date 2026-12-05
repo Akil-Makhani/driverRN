@@ -10,7 +10,6 @@
  * under the icon, so it stays aligned at any width; the first and last labels
  * are pulled to the outer edges as they were.
  */
-import { Ionicons } from '@expo/vector-icons';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { Images } from '@/core/constants/assets';
@@ -18,6 +17,8 @@ import { AppColors, Primary, TextShade, ttc } from '@/core/constants/colors';
 import { TripStatusNumber } from '@/core/constants/enums';
 import { Strings } from '@/core/constants/strings';
 import { themed } from '@/core/theme/themed';
+
+import { TempoSideIcon } from './tempo-side-icon';
 
 const ACTIVE_COLOR = () => ttc('#1E4E62');
 const INACTIVE_COLOR = () => ttc('#9E9E9E');
@@ -117,7 +118,7 @@ function Connector({ active, truckHere }: { active: boolean; truckHere: boolean 
       <DashedLine color={active ? AppColors.primary : TextShade.c300} />
       {truckHere && (
         <>
-          <Ionicons name="bus" size={22} color={AppColors.primary} />
+          <TempoSideIcon width={34} color={AppColors.primary} />
           <DashedLine color={TextShade.c300} />
         </>
       )}
