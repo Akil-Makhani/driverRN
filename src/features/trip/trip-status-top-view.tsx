@@ -1,4 +1,5 @@
 /** Port of lib/screens/trip_detail/subview/trip_status_top_view.dart. */
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Images } from '@/core/constants/assets';
@@ -40,6 +41,56 @@ export function TripStatusTopView({
           </Pressable>
         </View>
         <Text style={styles.subtitle}>{subtitle}</Text>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Takes the green banner's place on a cancelled trip: "Trip Cancelled" when
+ * only this trip was called off (by the driver or the office), "Order
+ * Cancelled" when the whole order was (by the customer or the office).
+ */
+export function CancelledStatusBanner({
+  cancelledBy,
+  cancelKind,
+  stateLabel,
+  reason,
+}: {
+  cancelledBy?: string;
+  cancelKind?: string;
+  /** The server's own label, which already says which of the two it was. */
+  stateLabel?: string;
+  reason?: string;
+}) {
+  const isOrder =
+    cancelKind === 'order' ||
+    cancelledBy === 'customer' ||
+    (cancelKind == null && cancelledBy == null && stateLabel === 'Order Cancelled');
+  const title = isOrder ? Strings.orderCancelledTitle : Strings.tripCancelledTitle;
+  const subtitle =
+    cancelledBy === 'customer'
+      ? Strings.cancelledByCustomerDesc
+      : cancelledBy === 'admin' || cancelKind != null
+        ? isOrder
+          ? Strings.cancelledOrderByOfficeDesc
+          : Strings.cancelledTripByOfficeDesc
+        : cancelledBy === 'driver'
+          ? Strings.cancelledByYouDesc
+          : null;
+  const reasonText = reason?.trim();
+
+  return (
+    <View style={[styles.container, styles.cancelContainer]}>
+      <MaterialCommunityIcons name="close-circle" size={40} color={AppColors.error500} />
+      <View style={styles.textColumn}>
+        <Text style={[styles.title, styles.cancelTitle]}>{title}</Text>
+        {subtitle ? <Text style={styles.cancelText}>{subtitle}</Text> : null}
+        {reasonText ? (
+          <Text style={styles.cancelText}>
+            {Strings.cancelReasonLine.replace('{reason}', reasonText)}
+          </Text>
+        ) : null}
       </View>
     </View>
   );
@@ -87,4 +138,11 @@ const styles = themed(() => ({
   title: { ...Typography.body1.extraBold, color: AppColors.text, flex: 1 },
   knowMore: { width: 80, height: 24, resizeMode: 'contain' },
   subtitle: { ...Typography.body2.regular, color: TextShade.c800, marginTop: 2 },
+  cancelContainer: {
+    alignItems: 'center',
+    borderColor: '#FDA29B',
+    backgroundColor: '#FEF3F2',
+  },
+  cancelTitle: { color: AppColors.error500 },
+  cancelText: { ...Typography.body2.regular, color: AppColors.error600, marginTop: 2 },
 }));

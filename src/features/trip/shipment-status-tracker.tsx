@@ -23,11 +23,20 @@ const ACTIVE_COLOR = () => ttc('#1E4E62');
 const INACTIVE_COLOR = () => ttc('#9E9E9E');
 
 interface Props {
-  /** 1 assigned · 2 accepted · 3 pickup · 4 in transit · 5 delivered. */
+  /**
+   * 1 assigned · 2 accepted · 3 pickup · 4 in transit · 5 delivered.
+   * On a cancelled trip: the last step it actually reached before the cancel.
+   */
   status: number;
+  /** A cancelled trip: only the steps it reached are ticked, and no truck. */
+  cancelled?: boolean;
 }
 
-export function ShipmentStatusTracker({ status }: Props) {
+export function ShipmentStatusTracker({ status: reached, cancelled = false }: Props) {
+  // The truck marks where a live trip is now; a cancelled one is going nowhere.
+  // Past Delivered there is no segment, so the number never matches one.
+  const status = cancelled ? Math.min(reached, TripStatusNumber.delivered) : reached;
+  const truckAt = cancelled ? -1 : status;
   return (
     <View style={styles.container}>
       <Node
@@ -37,7 +46,7 @@ export function ShipmentStatusTracker({ status }: Props) {
       />
       <Connector
         active={status >= TripStatusNumber.accepted}
-        truckHere={status === TripStatusNumber.accepted}
+        truckHere={truckAt === TripStatusNumber.accepted}
       />
 
       <Node
@@ -47,7 +56,7 @@ export function ShipmentStatusTracker({ status }: Props) {
       />
       <Connector
         active={status >= TripStatusNumber.pickup}
-        truckHere={status === TripStatusNumber.pickup}
+        truckHere={truckAt === TripStatusNumber.pickup}
       />
 
       <Node
@@ -57,7 +66,7 @@ export function ShipmentStatusTracker({ status }: Props) {
       />
       <Connector
         active={status >= TripStatusNumber.inTransit}
-        truckHere={status === TripStatusNumber.inTransit}
+        truckHere={truckAt === TripStatusNumber.inTransit}
       />
 
       <Node

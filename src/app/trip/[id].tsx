@@ -46,7 +46,7 @@ import { OrderDetails } from '@/features/trip/order-details';
 import { PickupLoadingDetail } from '@/features/trip/pickup-loading-detail';
 import { ShipmentStatusTracker } from '@/features/trip/shipment-status-tracker';
 import { TripLiveMap } from '@/features/trip/trip-live-map';
-import { TripStatusTopView } from '@/features/trip/trip-status-top-view';
+import { CancelledStatusBanner, TripStatusTopView } from '@/features/trip/trip-status-top-view';
 import { TripEarningCard } from '@/features/trip/trip-earning-card';
 import { DeliveryCelebration } from '@/features/trip/delivery-celebration';
 import { PhotoViewer } from '@/features/trip/photo-viewer';
@@ -113,6 +113,20 @@ export default function TripDetailScreen() {
   }, [id]);
 
   const status = trip?.statusNumber ?? TripStatusNumber.assigned;
+  const isCancelled = status === CANCELLED || trip?.state?.code === 'rejected';
+  /**
+   * The furthest step a cancelled trip really got to (Accept, Pickup...), from
+   * its history: status 6 is past Delivered, which would tick every step.
+   */
+  const reachedBeforeCancel = isCancelled
+    ? (trip?.historyCompact ?? []).reduce<number>(
+        (max, h) =>
+          h.statusNumber != null && h.statusNumber <= TripStatusNumber.delivered
+            ? Math.max(max, h.statusNumber)
+            : max,
+        TripStatusNumber.assigned,
+      )
+    : status;
   /** At the drop: In Transit, with Mark Reached already pressed. */
   const isReached = status === TripStatusNumber.inTransit && Boolean(trip?.reachedAt);
 
@@ -390,12 +404,21 @@ export default function TripDetailScreen() {
                 </View>
               </View>
             ) : null}
-            <TripStatusTopView
-              status={status}
-              isReached={isReached}
-              onKnowMorePress={() => setKnowMoreOpen(true)}
-            />
-            <ShipmentStatusTracker status={status} />
+            {isCancelled ? (
+              <CancelledStatusBanner
+                cancelledBy={trip?.cancelledBy}
+                cancelKind={trip?.cancelKind}
+                stateLabel={trip?.state?.label}
+                reason={trip?.rejectedReason}
+              />
+            ) : (
+              <TripStatusTopView
+                status={status}
+                isReached={isReached}
+                onKnowMorePress={() => setKnowMoreOpen(true)}
+              />
+            )}
+            <ShipmentStatusTracker status={reachedBeforeCancel} cancelled={isCancelled} />
 
             {/* Renders itself away outside accepted…in-transit, so the trip
                 screen does not need to duplicate that condition. */}

@@ -406,6 +406,12 @@ export interface TripDetailsData {
   /** How much of that penalty the office refunded, and when (last refund). */
   cancelChargeRefunded?: number;
   cancelChargeRefundedAt?: string;
+  /** On a cancelled trip: who called it off ('driver' | 'admin' | 'customer'). */
+  cancelledBy?: string;
+  /** 'trip' (only this trip) or 'order' (the whole order), when the office cancelled it. */
+  cancelKind?: string;
+  /** The reason given for the cancel. */
+  rejectedReason?: string;
   weightSlips: Attachment[];
   invoices: Attachment[];
   loadingImages: Attachment[];
@@ -448,6 +454,9 @@ export const parseTripDetailsResponse = (j: any): TripDetailsResponse => ({
         cancelCharge: num(j.data.cancelCharge),
         cancelChargeRefunded: num(j.data.cancelChargeRefunded),
         cancelChargeRefundedAt: str(j.data.cancelChargeRefundedAt ?? undefined),
+        cancelledBy: str(j.data.cancelledBy ?? undefined),
+        cancelKind: str(j.data.cancelKind ?? undefined),
+        rejectedReason: str(j.data.rejectedReason ?? undefined),
         weightSlips: list(j.data.weightSlips, parseAttachment),
         invoices: list(j.data.invoices, parseAttachment),
         loadingImages: list(j.data.loadingImages, parseAttachment),
