@@ -34,6 +34,7 @@ import {
   CancelTripDialog,
   cancelLimitText,
 } from '@/features/trip/cancel-trip-dialog';
+import { CollectPaymentCard } from '@/features/trip/collect-payment-card';
 import { CompanyDetails } from '@/features/trip/company-details';
 import {
   ConfirmDeliverySheet,
@@ -73,6 +74,12 @@ export default function TripDetailScreen() {
   const deliveredLines = useRef<DeliveredLine[] | undefined>(undefined);
   /** The customer's delivery code, checked by the sheet, sent with Delivered. */
   const deliveryCode = useRef<string | undefined>(undefined);
+  /**
+   * The payment QR card is up (a single-pickup tempo order, just invoiced):
+   * after the fireworks the driver stays here to show it to the customer,
+   * instead of going home.
+   */
+  const collectShowing = useRef(false);
 
   const isLoading = useTripDetailStore((s) => s.isLoading);
   const trip = useTripDetailStore((s) => s.tripDetailData);
@@ -380,6 +387,15 @@ export default function TripDetailScreen() {
             ]}
           >
             <View style={styles.divider} />
+            {/* Delivered, single-pickup tempo order: the whole order's UPI QR
+                for the customer to scan, paid to Tiles Drop (not the driver). */}
+            <CollectPaymentCard
+              tripId={id}
+              delivered={status === TripStatusNumber.delivered}
+              onStateChange={(showing) => {
+                collectShowing.current = showing;
+              }}
+            />
             {/* The customer (or the office's Cancel Order) called the order
                 off after this driver accepted: what the wasted trip paid
                 them, in green. */}
@@ -614,6 +630,8 @@ export default function TripDetailScreen() {
         onDone={() => {
           if (!celebrating) return;
           setCelebrating(false);
+          // The customer still has to pay: stay, with the QR on screen.
+          if (collectShowing.current) return;
           goHome();
         }}
       />

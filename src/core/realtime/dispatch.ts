@@ -36,6 +36,13 @@ let checkingLocation = false;
 
 /** A failed Off Duty request (no network, say) is tried again this soon. */
 const LOCATION_RETRY_MS = 30000;
+/**
+ * Location must still be unavailable this much later before the driver is
+ * taken off duty: the OS can answer "off" for a moment (GPS provider
+ * switching, a permission read while the app is changing screens).
+ */
+const LOCATION_CONFIRM_MS = 3000;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Takes the driver off duty once the phone can no longer report where they are:
@@ -48,7 +55,9 @@ async function enforceLocation(): Promise<void> {
   checkingLocation = true;
   try {
     if (await LocationTracker.locationAvailable()) return;
-    if (!enabled) return;
+    await sleep(LOCATION_CONFIRM_MS);
+    if (!enabled || (await LocationTracker.locationAvailable())) return;
+    if (__DEV__) console.log('[Duty] location is off - going off duty');
 
     await useDashboardStore.getState().setDuty(false, { silent: true });
 

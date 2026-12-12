@@ -1,6 +1,6 @@
 /** Port of lib/screens/dashboard/view/dashboard_view.dart. */
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -100,6 +100,29 @@ export default function DashboardScreen() {
    * prompt (Play rejected 1.0.9 when the OS prompt came first); the
    * background prompt right after reuses that answer.
    */
+  /**
+   * The dashboard is the screen in front. Android's Switch (new architecture)
+   * can fire onValueChange(false) on its own while the screen is being left
+   * - opening History, Cancelled Trips or a trip - and that was sending Off
+   * Duty with nobody touching the switch. Only a change made while this
+   * screen is in front, to a value different from the current one, counts.
+   */
+  const focused = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      return () => {
+        focused.current = false;
+      };
+    }, []),
+  );
+
+  const onSwitch = (value: boolean) => {
+    if (!focused.current) return;
+    if (value === useDashboardStore.getState().selectedDutyValue) return;
+    void handleDutyChange(value);
+  };
+
   const handleDutyChange = async (value: boolean) => {
     if (value) {
       await ensureLocationPermission();
@@ -154,7 +177,7 @@ export default function DashboardScreen() {
           <View style={styles.dutyRow}>
             <Switch
               value={dutyValue}
-              onValueChange={(v) => void handleDutyChange(v)}
+              onValueChange={onSwitch}
               trackColor={{ true: AppColors.success500, false: Primary.c300 }}
               thumbColor={AppColors.white}
             />

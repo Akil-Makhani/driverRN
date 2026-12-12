@@ -152,6 +152,16 @@ export const ApiUrls = {
   /** Road route from the driver (lat/lng) to the trip's pickup or drop. */
   tripRoute: (tripId: string, lat: number, lng: number) =>
     `/driver/trips/${tripId}/route?lat=${lat}&lng=${lng}`,
+  /**
+   * Payment at the door (single-pickup tempo orders): what the customer owes
+   * and whether they've paid — with a QR's paymentId, checked with Cashfree.
+   */
+  tripPayment: (tripId: string, paymentId?: string) =>
+    `/driver/trips/${tripId}/payment${paymentId ? `?paymentId=${encodeURIComponent(paymentId)}` : ''}`,
+  /** A fresh UPI QR for the whole order, paid to Tiles Drop. */
+  tripPaymentQr: (tripId: string) => `/driver/trips/${tripId}/payment/qr`,
+  /** The QR and a pay link, sent to the customer's own WhatsApp. */
+  tripPaymentShare: (tripId: string) => `/driver/trips/${tripId}/payment/share`,
   /** Checks the customer's 6-digit delivery code from Confirm Delivery. */
   tripDeliveryCodeCheck: (tripId: string) => `/driver/trips/${tripId}/delivery-code/check`,
   tripStatus: (tripId: string, status: string) =>
