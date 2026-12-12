@@ -406,6 +406,12 @@ export interface TripDetailsData {
   /** How much of that penalty the office refunded, and when (last refund). */
   cancelChargeRefunded?: number;
   cancelChargeRefundedAt?: string;
+  /** Customer cancelled after this driver accepted: rupees put in their wallet. */
+  cancelPay?: number;
+  /** How far they had got: 'accepted' or 'vehicleThere'. */
+  cancelPayStage?: string;
+  /** Who called the order off: 'customer-cancel' or 'admin-cancel'. */
+  cancelPayBy?: string;
   /** On a cancelled trip: who called it off ('driver' | 'admin' | 'customer'). */
   cancelledBy?: string;
   /** 'trip' (only this trip) or 'order' (the whole order), when the office cancelled it. */
@@ -454,6 +460,9 @@ export const parseTripDetailsResponse = (j: any): TripDetailsResponse => ({
         cancelCharge: num(j.data.cancelCharge),
         cancelChargeRefunded: num(j.data.cancelChargeRefunded),
         cancelChargeRefundedAt: str(j.data.cancelChargeRefundedAt ?? undefined),
+        cancelPay: num(j.data.cancelPay),
+        cancelPayStage: str(j.data.cancelPayStage ?? undefined),
+        cancelPayBy: str(j.data.cancelPayBy ?? undefined),
         cancelledBy: str(j.data.cancelledBy ?? undefined),
         cancelKind: str(j.data.cancelKind ?? undefined),
         rejectedReason: str(j.data.rejectedReason ?? undefined),

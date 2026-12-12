@@ -77,12 +77,33 @@ export interface WalletRefund {
   refundedAtIso?: string;
 }
 
+/**
+ * Paid for a trip the customer cancelled after this driver accepted it
+ * (Tempo App Setting -> customerCancelDriverPay / ...VehicleThere).
+ */
+export interface WalletCancelPay {
+  id?: string;
+  amount: number;
+  /** 'accepted' or 'vehicleThere': how far the driver had got. */
+  stage: string;
+  /** 'customer-cancel' or 'admin-cancel': who called the order off. */
+  type: string;
+  reason?: string;
+  customerName?: string;
+  tripId?: string;
+  driverTripNumber?: number;
+  orderNumber?: string;
+  creditedAt?: string;
+  creditedAtIso?: string;
+}
+
 export interface Wallet {
   summary: WalletSummary;
   trips: WalletTrip[];
   payments: WalletPayment[];
   charges: WalletCharge[];
   refunds: WalletRefund[];
+  cancelPay: WalletCancelPay[];
 }
 
 export type WalletResponse = Envelope<Wallet>;
@@ -131,6 +152,20 @@ const parseRefund = (j: any): WalletRefund => ({
   refundedAtIso: str(j?.refundedAt ?? undefined),
 });
 
+const parseCancelPay = (j: any): WalletCancelPay => ({
+  id: str(j?._id),
+  amount: num(j?.amount) ?? 0,
+  stage: j?.stage === 'vehicleThere' ? 'vehicleThere' : 'accepted',
+  type: j?.type === 'admin-cancel' ? 'admin-cancel' : 'customer-cancel',
+  reason: str(j?.reason ?? undefined) || undefined,
+  customerName: str(j?.customerName ?? undefined) || undefined,
+  tripId: str(j?.tripId ?? undefined) || undefined,
+  driverTripNumber: num(j?.driverTripNumber ?? undefined),
+  orderNumber: str(j?.orderNumber ?? undefined) || undefined,
+  creditedAt: formatTimestamp(j?.creditedAt),
+  creditedAtIso: str(j?.creditedAt ?? undefined),
+});
+
 export const parseWalletResponse = (j: any): WalletResponse => ({
   status: j?.status,
   message: j?.message,
@@ -148,6 +183,7 @@ export const parseWalletResponse = (j: any): WalletResponse => ({
         payments: list(j.data.payments, parsePayment),
         charges: list(j.data.charges, parseCharge),
         refunds: list(j.data.refunds, parseRefund),
+        cancelPay: list(j.data.cancelPay, parseCancelPay),
       }
     : null,
 });

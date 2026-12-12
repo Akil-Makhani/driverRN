@@ -36,6 +36,7 @@ import { useNotificationStore } from '@/features/notification/notification-store
 import { isSuccess } from '@/types/api';
 import type {
   Wallet,
+  WalletCancelPay,
   WalletCharge,
   WalletPayment,
   WalletRefund,
@@ -50,7 +51,8 @@ type Row =
   | { kind: 'trip'; key: string; at: number; trip: WalletTrip }
   | { kind: 'payment'; key: string; at: number; payment: WalletPayment }
   | { kind: 'charge'; key: string; at: number; charge: WalletCharge }
-  | { kind: 'refund'; key: string; at: number; refund: WalletRefund };
+  | { kind: 'refund'; key: string; at: number; refund: WalletRefund }
+  | { kind: 'cancelPay'; key: string; at: number; pay: WalletCancelPay };
 
 const timeOf = (iso?: string): number => {
   const t = iso ? Date.parse(iso) : NaN;
@@ -86,11 +88,20 @@ const refundRows = (w: Wallet | null): Row[] =>
     refund,
   }));
 
+// Paid for a trip the customer cancelled: trip money, so it sits with Trips.
+const cancelPayRows = (w: Wallet | null): Row[] =>
+  (w?.cancelPay ?? []).map((pay, i) => ({
+    kind: 'cancelPay',
+    key: `cancelpay-${pay.id ?? i}`,
+    at: timeOf(pay.creditedAtIso),
+    pay,
+  }));
+
 /** Each tab's rows. All is every entry, newest first, like a bank statement. */
 const rowsFor = (tab: Tab, w: Wallet | null): Row[] => {
   switch (tab) {
     case 'trips':
-      return tripRows(w);
+      return [...tripRows(w), ...cancelPayRows(w)].sort((a, b) => b.at - a.at);
     case 'payments':
       return paymentRows(w);
     case 'charges':
@@ -98,7 +109,13 @@ const rowsFor = (tab: Tab, w: Wallet | null): Row[] => {
     case 'refunds':
       return refundRows(w);
     default:
-      return [...tripRows(w), ...paymentRows(w), ...chargeRows(w), ...refundRows(w)].sort(
+      return [
+        ...tripRows(w),
+        ...cancelPayRows(w),
+        ...paymentRows(w),
+        ...chargeRows(w),
+        ...refundRows(w),
+      ].sort(
         (a, b) => b.at - a.at,
       );
   }
@@ -267,6 +284,8 @@ export default function WalletScreen() {
                 return <RefundRow refund={item.refund} onPress={() => openTrip(item.refund.tripId)} />;
               case 'payment':
                 return <PaymentRow payment={item.payment} />;
+              case 'cancelPay':
+                return <CancelPayRow pay={item.pay} onPress={() => openTrip(item.pay.tripId)} />;
               default:
                 return <TripRow trip={item.trip} onPress={() => openTrip(item.trip.tripId)} />;
             }
@@ -318,6 +337,7 @@ const ROW_ICONS = () => ({
   upi: { name: 'bank-transfer', color: AppColors.primary, bg: Primary.c100 },
   charge: { name: 'truck-remove', color: AppColors.error500, bg: tc('#FEF3F2') },
   refund: { name: 'cash-refund', color: '#7A5AF8', bg: tc('#F4F3FF') },
+  cancelPay: { name: 'wallet-plus-outline', color: AppColors.success500, bg: AppColors.success50 },
 } as const);
 
 function RowIcon({ kind }: { kind: keyof ReturnType<typeof ROW_ICONS> }) {
@@ -411,6 +431,36 @@ function RefundRow({ refund, onPress }: { refund: WalletRefund; onPress: () => v
         {refund.refundedAt ? <Text style={styles.rowDate}>{refund.refundedAt}</Text> : null}
       </View>
       <Text style={styles.rowAmountIn}>{`+${formatRupees(refund.amount)}`}</Text>
+    </Pressable>
+  );
+}
+
+/** Paid for a trip whose order the customer or the office cancelled after the driver accepted: plus, in green. */
+function CancelPayRow({ pay, onPress }: { pay: WalletCancelPay; onPress: () => void }) {
+  const trip = [
+    pay.driverTripNumber != null ? `${Strings.trip}: #${pay.driverTripNumber}` : '',
+    pay.orderNumber ?? '',
+  ]
+    .filter(Boolean)
+    .join('  ·  ');
+  return (
+    <Pressable onPress={onPress} disabled={!pay.tripId} style={styles.row}>
+      <RowIcon kind="cancelPay" />
+      <View style={styles.rowMain}>
+        <Text style={styles.rowTitle}>
+          {pay.type === 'admin-cancel' ? Strings.walletCancelPayAdminTitle : Strings.walletCancelPayTitle}
+        </Text>
+        {trip ? <Text style={styles.rowSub}>{trip}</Text> : null}
+        <Text style={styles.rowSub}>
+          {pay.stage === 'vehicleThere'
+            ? Strings.walletCancelPayVehicleThere
+            : Strings.walletCancelPayAccepted}
+          {pay.customerName ? `  ·  ${pay.customerName}` : ''}
+        </Text>
+        {pay.reason ? <Text style={styles.rowSub} numberOfLines={2}>{pay.reason}</Text> : null}
+        {pay.creditedAt ? <Text style={styles.rowDate}>{pay.creditedAt}</Text> : null}
+      </View>
+      <Text style={styles.rowAmountIn}>{`+${formatRupees(pay.amount)}`}</Text>
     </Pressable>
   );
 }

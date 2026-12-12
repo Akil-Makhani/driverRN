@@ -2,6 +2,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionConfirmDialog } from '@/components/action-confirm-dialog';
 import { AppBar } from '@/components/app-bar';
@@ -113,6 +114,14 @@ export default function TripDetailScreen() {
   }, [id]);
 
   const status = trip?.statusNumber ?? TripStatusNumber.assigned;
+  // Delivered and cancelled trips have no bottom bar, so the page runs down
+  // behind the phone's navigation buttons; keep its last card clear of them.
+  const insets = useSafeAreaInsets();
+  const hasActionBar =
+    status === TripStatusNumber.assigned ||
+    status === TripStatusNumber.accepted ||
+    status === TripStatusNumber.pickup ||
+    status === TripStatusNumber.inTransit;
   const isCancelled = status === CANCELLED || trip?.state?.code === 'rejected';
   /**
    * The furthest step a cancelled trip really got to (Accept, Pickup...), from
@@ -364,8 +373,36 @@ export default function TripDetailScreen() {
               while the rest of the trip scrolls under it. */}
           <TripEarningCard details={trip} />
 
-          <ScrollView contentContainerStyle={styles.content}>
+          <ScrollView
+            contentContainerStyle={[
+              styles.content,
+              !hasActionBar && { paddingBottom: 40 + insets.bottom },
+            ]}
+          >
             <View style={styles.divider} />
+            {/* The customer (or the office's Cancel Order) called the order
+                off after this driver accepted: what the wasted trip paid
+                them, in green. */}
+            {trip?.statusNumber === CANCELLED && (trip.cancelPay ?? 0) > 0 ? (
+              <View style={[styles.penaltyBanner, styles.refundBanner]}>
+                <MaterialCommunityIcons name="wallet-plus-outline" size={24} color={AppColors.success500} />
+                <View style={styles.penaltyBody}>
+                  <Text style={[styles.penaltyTitle, styles.refundTitle]}>
+                    {`${Strings.cancelPayLabel}  +${Strings.rupeesSign}${formatRupees(trip.cancelPay)}`}
+                  </Text>
+                  <Text style={[styles.penaltyText, styles.refundText]}>
+                    {(trip.cancelPayBy === 'admin-cancel'
+                      ? trip.cancelPayStage === 'vehicleThere'
+                        ? Strings.cancelPayAdminVehicleThere
+                        : Strings.cancelPayAdminAccepted
+                      : trip.cancelPayStage === 'vehicleThere'
+                        ? Strings.cancelPayVehicleThere
+                        : Strings.cancelPayAccepted
+                    ).replace('{amount}', formatRupees(trip.cancelPay))}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
             {/* A trip the driver cancelled after accepting: what it cost them. */}
             {/* ...and, above it in green, what the office gave back of it. */}
             {trip?.statusNumber === CANCELLED &&

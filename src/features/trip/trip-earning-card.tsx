@@ -16,11 +16,14 @@ import type { TripDetailsData } from '@/types/trip';
 import { themed } from '@/core/theme/themed';
 
 export function TripEarningCard({ details }: { details: TripDetailsData | null }) {
-  const payout = details?.driverPayout;
+  // A trip the customer cancelled after the driver accepted earns what was
+  // put in their wallet for it, not the trip's fare.
+  const cancelPaid = details?.statusNumber === 6 && (details?.cancelPay ?? 0) > 0;
+  const payout = cancelPaid ? details?.cancelPay : details?.driverPayout;
   // A hand-assigned trip carries no fare.
   if (payout == null) return null;
 
-  const was = details?.offeredPayout;
+  const was = cancelPaid ? undefined : details?.offeredPayout;
   const changed = was != null && was !== payout;
 
   return (
@@ -32,6 +35,11 @@ export function TripEarningCard({ details }: { details: TripDetailsData | null }
           {changed && (
             <Text style={styles.note} numberOfLines={1}>
               {Strings.tripEarningChanged}
+            </Text>
+          )}
+          {cancelPaid && (
+            <Text style={styles.note} numberOfLines={1}>
+              {Strings.cancelPayEarning}
             </Text>
           )}
         </View>

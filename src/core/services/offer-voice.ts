@@ -263,13 +263,24 @@ export function announceTripCancel(data: Record<string, any>): Promise<void> {
       const trip = String(data.driverTripNumber ?? '').trim();
       const name = String(data.customerName ?? '').trim();
       const byCustomer = data.type === 'trip-cancelled-by-customer' || data.cancelledBy === 'customer';
-      const text = (
+      const baseText = (
         byCustomer
           ? name
             ? t.tripCancelVoiceCustomer.replace('{name}', name)
             : t.tripCancelVoiceCustomerNoName
           : t.tripCancelVoiceAdmin
       ).replace('{trip}', trip);
+      // Paid for the wasted trip: say how much went into the wallet instead
+      // of "no charge".
+      const paid = Number(data.paidOnCancel ?? 0);
+      const paidLine = t.tripCancelVoicePaid.replace('{amount}', String(paid));
+      const text =
+        paid <= 0
+          ? baseText
+          : byCustomer
+            ? // The customer's line ends "no charge to you": say the pay instead.
+              `${baseText.replace(/[^.।]*[.।]\s*$/, '').trim()} ${paidLine}`
+            : `${baseText} ${paidLine}`;
       if (__DEV__) console.log(`trip cancel voice (${language}):`, text);
 
       const speakTimes = (left: number) => {
