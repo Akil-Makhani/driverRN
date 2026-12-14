@@ -36,7 +36,8 @@ export interface WalletTrip {
   delivery?: string;
 }
 
-export type PaymentMode = 'cash' | 'upi';
+/** 'bank': a withdrawal paid to the driver's bank account. */
+export type PaymentMode = 'cash' | 'upi' | 'bank';
 
 export interface WalletPayment {
   id?: string;
@@ -104,6 +105,8 @@ export interface Wallet {
   charges: WalletCharge[];
   refunds: WalletRefund[];
   cancelPay: WalletCancelPay[];
+  /** The weekly withdraw payout day (App Setting), 0 = Sunday ... 6 = Saturday. */
+  payoutWeekday: number;
 }
 
 export type WalletResponse = Envelope<Wallet>;
@@ -122,7 +125,7 @@ const parseTrip = (j: any): WalletTrip => ({
 const parsePayment = (j: any): WalletPayment => ({
   id: str(j?._id),
   amount: num(j?.amount) ?? 0,
-  mode: j?.mode === 'upi' ? 'upi' : 'cash',
+  mode: j?.mode === 'upi' || j?.mode === 'bank' ? j.mode : 'cash',
   note: str(j?.note ?? undefined) || undefined,
   paidAt: formatTimestamp(j?.paidAt),
   paidAtIso: str(j?.paidAt ?? undefined),
@@ -184,6 +187,7 @@ export const parseWalletResponse = (j: any): WalletResponse => ({
         charges: list(j.data.charges, parseCharge),
         refunds: list(j.data.refunds, parseRefund),
         cancelPay: list(j.data.cancelPay, parseCancelPay),
+        payoutWeekday: Number.isInteger(j.data.payoutWeekday) ? j.data.payoutWeekday : 2,
       }
     : null,
 });

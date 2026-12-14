@@ -100,6 +100,11 @@ export const ApiUrls = {
   logLocation: '/driver/locations',
   /** Earnings per delivered tempo trip and the office's payments (sidebar > Wallet). */
   wallet: '/driver/wallet',
+  /** Withdraw from the wallet; the office pays every Tuesday. */
+  withdrawals: '/driver/withdrawals',
+  withdrawPayoutDetails: '/driver/withdrawals/payout-details',
+  withdrawQrUploadUrl: '/driver/withdrawals/qr-upload-url',
+  withdrawCancel: (id: string) => `/driver/withdrawals/${id}/cancel`,
 
   // Pre-account registration. These are the only endpoints that carry no
   // Authorization header — a driver applying for an account has no token yet,

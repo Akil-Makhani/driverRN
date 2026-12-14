@@ -207,7 +207,8 @@ export function JobOfferOverlay() {
       ? `${Math.trunc(offer.totalWeight)} ${Strings.kg}`
       : '';
   const loadProduct = offer?.productSummary ?? '';
-  const hasLoad = Boolean(loadWeight || loadProduct);
+  const productLines = parseProductLines(loadProduct);
+  const hasLoad = Boolean(loadWeight);
   const routePoints = offer?.routePolyline ? decodePolyline(offer.routePolyline) : [];
   const pickupPoint = coordinateOf(offer?.pickupAddress);
   const dropPoint = coordinateOf(offer?.deliveryAddress);
@@ -388,14 +389,34 @@ export function JobOfferOverlay() {
                     {Boolean(loadWeight) && (
                       <Text style={styles.loadWeight}>{loadWeight}</Text>
                     )}
-                    {Boolean(loadProduct) && (
-                      // One line per product from the server ("TILES · 149 qty"
-                      // then "SLAB · 131 qty"), so no line limit: a cap of two
-                      // hid the third product on a three-product pickup.
-                      <Text style={styles.loadProduct}>{loadProduct}</Text>
-                    )}
                   </View>
                 )}
+              </View>
+            )}
+
+            {/* What is loaded, one row per product and size from the server
+                ("TILES 300×600 · 100 qty"): name and a size tag on the left,
+                the quantity on the right, so a row never wraps and three
+                products fit without scrolling. */}
+            {productLines.length > 0 && (
+              <View style={styles.items}>
+                {productLines.map((item, i) => (
+                  <View key={`${item.name}-${item.size}-${i}`} style={[styles.itemRow, i > 0 && styles.itemRowLine]}>
+                    <View style={styles.itemLeft}>
+                      <Text style={styles.itemName} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                      {Boolean(item.size) && (
+                        <View style={styles.itemSize}>
+                          <Text style={styles.itemSizeText} numberOfLines={1}>
+                            {item.size}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    {Boolean(item.qty) && <Text style={styles.itemQty}>{item.qty}</Text>}
+                  </View>
+                ))}
               </View>
             )}
 
@@ -586,6 +607,31 @@ function Stop({
 /** Label and icon on the load box: the app colour, a step back from the weight. */
 const LOAD_ACCENT = () => Primary.c700;
 
+/**
+ * The server's product summary, one line per product and size
+ * ("TILES 300×600 · 100 qty"), split for the item rows: name, size
+ * ("300×600", the last word with a ×, if any) and quantity ("100 qty").
+ */
+function parseProductLines(summary: string): { name: string; size: string; qty: string }[] {
+  return summary
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const dot = line.lastIndexOf(' · ');
+      const label = dot >= 0 ? line.slice(0, dot).trim() : line;
+      const qty = dot >= 0 ? line.slice(dot + 3).trim() : '';
+      const words = label.split(/\s+/);
+      const last = words[words.length - 1] ?? '';
+      const hasSize = words.length > 1 && /\d\s*[×xX*]\s*\d/.test(last);
+      return {
+        name: hasSize ? words.slice(0, -1).join(' ') : label,
+        size: hasSize ? last : '',
+        qty,
+      };
+    });
+}
+
 const styles = themed(() => ({
   scrim: {
     flex: 1,
@@ -696,12 +742,30 @@ const styles = themed(() => ({
   // Already Manrope's heaviest weight (800), so it is made to stand out by
   // size: the weight as large as the fare beside it, the product one step down.
   loadWeight: { ...Typography.h2.extraBold, color: AppColors.primary, marginTop: 2 },
-  loadProduct: {
-    ...Typography.h4.extraBold,
-    color: AppColors.primary,
-    textAlign: 'right',
-    marginTop: 2,
+  items: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Primary.c200,
+    backgroundColor: AppColors.white,
   },
+  itemRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 10 },
+  itemRowLine: { borderTopWidth: 1, borderTopColor: Primary.c100 },
+  itemLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
+  itemName: { ...Typography.body1.bold, color: AppColors.primary, flexShrink: 1 },
+  itemSize: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: AppColors.white,
+    borderWidth: 1,
+    borderColor: Primary.c200,
+  },
+  itemSizeText: { ...Typography.body2.semiBold, color: AppColors.text },
+  itemQty: { ...Typography.body1.extraBold, color: AppColors.primary },
 
   split: {
     marginHorizontal: 16,

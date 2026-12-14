@@ -29,6 +29,7 @@ import { NotificationBell } from '@/components/notification-bell';
 import { Sidebar } from '@/components/sidebar';
 import { AppColors, Primary, TextShade, tc } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
+import { payoutDayText } from '@/core/utils/weekday';
 import { Typography } from '@/core/constants/typography';
 import { WalletRepository } from '@/core/services/wallet-repository';
 import { formatRupees } from '@/core/utils/number-format';
@@ -257,6 +258,12 @@ export default function WalletScreen() {
                 <Text style={styles.cardTrips}>
                   {`${Strings.walletTrips}: ${summary?.tripCount ?? 0}`}
                 </Text>
+                {/* Ask the office to pay out the balance (paid every Tuesday). */}
+                <Pressable onPress={() => router.push('/withdraw')} style={styles.withdrawBtn}>
+                  <MaterialCommunityIcons name="bank-transfer-out" size={20} color={AppColors.primary} />
+                  <Text style={styles.withdrawText}>{Strings.withdrawButton}</Text>
+                </Pressable>
+                <Text style={styles.withdrawHint}>{payoutDayText(Strings.withdrawWalletHint, wallet?.payoutWeekday ?? 2)}</Text>
               </View>
 
               {/* All five tabs share the width; a long label shrinks to fit. */}
@@ -334,7 +341,8 @@ function TabButton({ title, active, onPress }: { title: string; active: boolean;
 const ROW_ICONS = () => ({
   trip: { name: 'truck-check', color: AppColors.success500, bg: AppColors.success50 },
   cash: { name: 'hand-coin', color: AppColors.primary, bg: Primary.c100 },
-  upi: { name: 'bank-transfer', color: AppColors.primary, bg: Primary.c100 },
+  upi: { name: 'cellphone-check', color: AppColors.primary, bg: Primary.c100 },
+  bank: { name: 'bank-transfer', color: AppColors.primary, bg: Primary.c100 },
   charge: { name: 'truck-remove', color: AppColors.error500, bg: tc('#FEF3F2') },
   refund: { name: 'cash-refund', color: '#7A5AF8', bg: tc('#F4F3FF') },
   cancelPay: { name: 'wallet-plus-outline', color: AppColors.success500, bg: AppColors.success50 },
@@ -370,10 +378,14 @@ function TripRow({ trip, onPress }: { trip: WalletTrip; onPress: () => void }) {
 function PaymentRow({ payment }: { payment: WalletPayment }) {
   return (
     <View style={styles.row}>
-      <RowIcon kind={payment.mode === 'upi' ? 'upi' : 'cash'} />
+      <RowIcon kind={payment.mode} />
       <View style={styles.rowMain}>
         <Text style={styles.rowTitle}>
-          {payment.mode === 'upi' ? Strings.walletModeUpi : Strings.walletModeCash}
+          {payment.mode === 'bank'
+            ? Strings.walletModeBank
+            : payment.mode === 'upi'
+              ? Strings.walletModeUpi
+              : Strings.walletModeCash}
         </Text>
         {payment.note ? <Text style={styles.rowSub}>{payment.note}</Text> : null}
         {payment.paidAt ? <Text style={styles.rowDate}>{payment.paidAt}</Text> : null}
@@ -506,6 +518,18 @@ const styles = themed(() => ({
   },
   cardDivider: { width: StyleSheet.hairlineWidth, backgroundColor: Primary.c700, marginHorizontal: 12 },
   cardTrips: { ...Typography.caption.regular, color: Primary.c200, marginTop: 14 },
+  withdrawBtn: {
+    marginTop: 16,
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 10,
+    backgroundColor: AppColors.white,
+  },
+  withdrawText: { ...Typography.button2.extraBold, color: AppColors.primary },
+  withdrawHint: { ...Typography.caption.regular, color: Primary.c200, marginTop: 6, textAlign: 'center' },
   figure: { flex: 1 },
   figureLabel: { ...Typography.caption.regular, color: Primary.c200 },
   figureValue: { ...Typography.subtitle1.extraBold, color: AppColors.white, marginTop: 2 },

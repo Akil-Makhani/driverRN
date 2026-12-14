@@ -52,6 +52,15 @@ interface Look {
 function lookOf(item: NotificationDoc): Look {
   const heading = item.metadata?.notificationTitle;
   switch (item.metadata?.type) {
+    case 'withdraw-requested':
+    case 'withdraw-paid':
+    case 'withdraw-rejected':
+      return {
+        icon: item.metadata?.type === 'withdraw-rejected' ? 'cash-remove' : 'bank-transfer-out',
+        color: item.metadata?.type === 'withdraw-rejected' ? AppColors.error500 : AppColors.success500,
+        background: item.metadata?.type === 'withdraw-rejected' ? tc('#FEF3F2') : AppColors.success50,
+        heading: heading ?? '',
+      };
     case 'wallet-payment':
       return {
         icon: 'cash-check',
@@ -162,7 +171,9 @@ export default function NotificationsScreen() {
     if (!item.hasClicked && item.id) {
       void useNotificationStore.getState().markClicked(item.id);
     }
-    if (item.metadata?.type === 'wallet-payment') {
+    if (String(item.metadata?.type ?? '').startsWith('withdraw-')) {
+      router.push('/withdraw');
+    } else if (item.metadata?.type === 'wallet-payment') {
       router.push('/wallet');
     } else if (item.metadata?.type === 'off-duty') {
       // The duty switch is on the dashboard.
@@ -377,7 +388,10 @@ function NotificationCard({
   const unread = !item.hasClicked;
   const time = timeOf(item.createdAtIso) ?? item.createdAt;
   const tappable =
-    item.metadata?.type === 'wallet-payment' || item.metadata?.type === 'off-duty' || !!item.tripId;
+    item.metadata?.type === 'wallet-payment' ||
+    item.metadata?.type === 'off-duty' ||
+    String(item.metadata?.type ?? '').startsWith('withdraw-') ||
+    !!item.tripId;
 
   return (
     <Pressable

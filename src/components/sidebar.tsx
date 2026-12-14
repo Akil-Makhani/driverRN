@@ -45,6 +45,7 @@ type Destination =
   | '/history'
   | '/cancelled'
   | '/wallet'
+  | '/withdraw'
   | '/profile'
   | '/complete-details'
   | '/test-location';
@@ -161,6 +162,13 @@ export function Sidebar({ visible, onClose }: Props) {
             title={Strings.sideBarWallet}
             selected={pathname === '/wallet'}
             onPress={() => go('/wallet')}
+          />
+          {/* Withdraw: past withdrawals and the bank account they are paid to. */}
+          <SidebarCell
+            icon="cash-outline"
+            title={Strings.sideBarWithdraw}
+            selected={pathname === '/withdraw'}
+            onPress={() => go('/withdraw')}
           />
           <SidebarCell
             icon="person-circle-outline"

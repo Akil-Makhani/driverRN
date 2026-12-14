@@ -107,6 +107,7 @@ export default function RootLayout() {
             <Stack.Screen name="trip/[id]" />
             <Stack.Screen name="trip/lr/[id]" />
             <Stack.Screen name="privacy-policy" />
+            <Stack.Screen name="withdraw" />
           </Stack>
 
           {/* Above the Stack, so the registration popup belongs to the app
