@@ -14,6 +14,11 @@ import type { Translations } from '@/core/i18n/en';
  * Wrap such tables in a function instead.
  */
 export const Strings: Translations = new Proxy({} as Translations, {
+  // A key missing from the table in memory (e.g. Fast Refresh updated a screen
+  // but not the language tables) falls back to English, then to '', so a
+  // screen calling `.replace()` on it never crashes.
   get: (_, key: string) =>
-    TABLES[useLanguageStore.getState().language][key as keyof Translations],
+    TABLES[useLanguageStore.getState().language]?.[key as keyof Translations] ??
+    TABLES.en?.[key as keyof Translations] ??
+    '',
 });

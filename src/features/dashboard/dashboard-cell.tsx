@@ -1,13 +1,13 @@
 /** Port of lib/screens/dashboard/sub_view/dashboard_cell.dart. */
 import { LinearGradient } from 'expo-linear-gradient';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Images } from '@/core/constants/assets';
 import { AppColors, GreenGradient, Primary, TextShade } from '@/core/constants/colors';
 import { TripStatusNumber } from '@/core/constants/enums';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { formatRupees } from '@/core/utils/number-format';
+import { TempoIcon } from '@/components/tempo-icon';
 import { RouteButton } from '@/features/dashboard/route-button';
 import type { TripItem } from '@/types/trip';
 import { themed } from '@/core/theme/themed';
@@ -54,7 +54,8 @@ export function DashboardCell({ trip, onPress, onAcceptPress }: Props) {
           </View>
         )}
         <View style={styles.tempo}>
-          <Image source={Images.truck} style={styles.truckIcon} />
+          {/* Drawn in SVG: the old 25 px PNG blurred when stretched. */}
+          <TempoIcon width={38} />
           {extraTempoNumber ? <Text style={styles.tempoText}>{extraTempoNumber}</Text> : null}
           <RouteButton tripId={trip.id ?? ''} />
         </View>
@@ -132,7 +133,6 @@ const styles = themed(() => ({
   },
   earningText: { ...Typography.body1.extraBold, color: AppColors.success500 },
   tempo: { flexDirection: 'row', alignItems: 'center', marginLeft: 'auto' },
-  truckIcon: { height: 25, width: 34, resizeMode: 'contain' },
   tempoText: { ...Typography.body1.extraBold, color: AppColors.text, marginLeft: 5 },
   addressRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 10 },
   tripNumber: { ...Typography.subtitle2.extraBold, color: AppColors.primary, marginRight: 6 },

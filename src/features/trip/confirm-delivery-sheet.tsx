@@ -21,6 +21,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -28,6 +29,11 @@ import { AppColors, Primary, TextShade } from '@/core/constants/colors';
 import { Typography } from '@/core/constants/typography';
 import { AppException } from '@/core/api/errors';
 import { DashboardRepository } from '@/core/services/dashboard-repository';
+import {
+  ReceivedDeliveryCodes,
+  useReceivedDeliveryCode,
+} from '@/core/storage/received-delivery-codes';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import { Strings } from '@/core/constants/strings';
 import { localDigits } from '@/core/i18n/language';
 import { digitsOnly } from '@/core/utils/number-format';
@@ -84,6 +90,8 @@ export function ConfirmDeliverySheet({
   const [lines, setLines] = useState<DeliveredLine[]>([]);
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
+  /** The box was filled from the code popup (OK / Copy), not typed. */
+  const [autoFilled, setAutoFilled] = useState(false);
   const [checking, setChecking] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const { contentRef, keyboardOpen } = useSheetKeyboard(scrollRef);
@@ -93,11 +101,38 @@ export function ConfirmDeliverySheet({
   useEffect(() => {
     if (visible) {
       setLines(loaded.map((l) => ({ qty: l.qty ?? 0, weight: l.weight ?? 0 })));
-      setCode('');
+      const sent = needsCode ? ReceivedDeliveryCodes.forTrip(tripId) : undefined;
+      setCode(sent ?? '');
+      setAutoFilled(!!sent);
       setCodeError(null);
       setChecking(false);
     }
-  }, [visible, loaded]);
+  }, [visible, loaded, needsCode, tripId]);
+
+  // A code that arrives (OK / Copy on its popup) while the sheet is open
+  // fills an empty box straight away.
+  const lastSent = useReceivedDeliveryCode((s) => s.last);
+  useEffect(() => {
+    if (!visible || !needsCode || !lastSent || lastSent.tripId !== tripId) return;
+    setCode(lastSent.code);
+    setAutoFilled(true);
+    setCodeError(null);
+  }, [lastSent, visible, needsCode, tripId]);
+
+  /** PASTE: the 6 digits from the clipboard (e.g. after Copy code). */
+  const pasteCode = async () => {
+    if (requireOptionalNativeModule('ExpoClipboard') == null) return;
+    const Clipboard = await import('expo-clipboard');
+    const text = await Clipboard.getStringAsync().catch(() => '');
+    const digits = digitsOnly(text ?? '', 6);
+    if (digits.length !== 6) {
+      setCodeError(Strings.deliveryCodeNothingToPaste);
+      return;
+    }
+    setCode(digits);
+    setAutoFilled(false);
+    setCodeError(null);
+  };
 
   const update = (index: number, change: Partial<DeliveredLine>) =>
     setLines((prev) => prev.map((l, i) => (i === index ? { ...l, ...change } : l)));
@@ -199,6 +234,7 @@ export function ConfirmDeliverySheet({
               <View style={codeStyles.box}>
                 <Text style={codeStyles.label}>{Strings.deliveryCodeLabel}</Text>
                 <Text style={codeStyles.hint}>{Strings.deliveryCodeHint}</Text>
+                <View style={codeStyles.row}>
                 <TextInput
                   style={[codeStyles.input, codeError ? codeStyles.inputError : null]}
                   // The driver sees the code in their own script (२६३५४४);
@@ -206,6 +242,7 @@ export function ConfirmDeliverySheet({
                   value={localDigits(code)}
                   onChangeText={(text) => {
                     setCode(digitsOnly(text, 6));
+                    setAutoFilled(false);
                     if (codeError) setCodeError(null);
                   }}
                   placeholder={Strings.deliveryCodePlaceholder}
@@ -215,6 +252,21 @@ export function ConfirmDeliverySheet({
                   returnKeyType="done"
                   onSubmitEditing={() => void confirm()}
                 />
+                <Pressable
+                  style={codeStyles.paste}
+                  onPress={() => void pasteCode()}
+                  accessibilityRole="button"
+                >
+                  <MaterialCommunityIcons name="content-paste" size={18} color={AppColors.primary} />
+                  <Text style={codeStyles.pasteText}>{Strings.deliveryCodePaste}</Text>
+                </Pressable>
+                </View>
+                {autoFilled && !codeError ? (
+                  <View style={codeStyles.filled}>
+                    <MaterialCommunityIcons name="check-circle" size={16} color={AppColors.success500} />
+                    <Text style={codeStyles.filledText}>{Strings.deliveryCodeAutoFilled}</Text>
+                  </View>
+                ) : null}
                 {codeError ? <Text style={codeStyles.error}>{codeError}</Text> : null}
               </View>
             ) : null}
@@ -329,9 +381,10 @@ const codeStyles = themed(() => ({
   },
   label: { ...Typography.body2.extraBold, color: AppColors.text },
   hint: { ...Typography.body2.medium, color: TextShade.c700, marginTop: 2 },
+  row: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, marginTop: 10 },
   input: {
+    flex: 1,
     height: 48,
-    marginTop: 10,
     paddingHorizontal: 12,
     borderRadius: 6,
     borderWidth: 1.5,
@@ -343,5 +396,19 @@ const codeStyles = themed(() => ({
     color: AppColors.text,
   },
   inputError: { borderColor: AppColors.error500 },
+  paste: {
+    height: 48,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 4,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: AppColors.primary,
+    backgroundColor: AppColors.white,
+  },
+  pasteText: { ...Typography.button2.extraBold, color: AppColors.primary },
+  filled: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 4, marginTop: 6 },
+  filledText: { ...Typography.body2.semiBold, color: AppColors.success500 },
   error: { ...Typography.body2.semiBold, color: AppColors.error500, marginTop: 6 },
 }));

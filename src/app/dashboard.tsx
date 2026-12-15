@@ -34,8 +34,9 @@ import {
 import { useDashboardStore } from '@/features/dashboard/dashboard-store';
 import { DetailsReminder } from '@/features/dashboard/details-reminder';
 import { EarningsStrip } from '@/features/dashboard/earnings-strip';
+import { WithdrawShortcut } from '@/features/dashboard/withdraw-shortcut';
 import { CancelNotice } from '@/features/dashboard/cancel-notice';
-import { PendingOffersStrip } from '@/features/job/pending-offers-strip';
+import { PendingOffersStrip, usePendingOffers } from '@/features/job/pending-offers-strip';
 import { useNotificationStore } from '@/features/notification/notification-store';
 import type { TripItem } from '@/types/trip';
 import { TruckLoader } from '@/components/truck-loader';
@@ -165,6 +166,9 @@ export default function DashboardScreen() {
   ];
 
   const isEmpty = activeTrips.length === 0 && inTransitTrips.length === 0;
+  // A ringing offer is on screen: the big "No trip assigned" circle under it
+  // only competed with it, so it steps aside.
+  const hasPendingOffer = usePendingOffers().length > 0;
   const nextInTransit = inTransitTrips.find((t) => t.id != null);
 
   return (
@@ -225,8 +229,9 @@ export default function DashboardScreen() {
             keyExtractor={(row, index) =>
               row.kind === 'deliverAll' ? 'deliver-all' : row.trip.id ?? String(index)
             }
-            contentContainerStyle={isEmpty ? styles.emptyContent : undefined}
-            ListEmptyComponent={<DashboardEmptyView />}
+            // Room at the end so the Withdraw button never covers the last trip.
+            contentContainerStyle={isEmpty ? styles.emptyContent : styles.listContent}
+            ListEmptyComponent={hasPendingOffer ? null : <DashboardEmptyView />}
             refreshControl={
               <RefreshControl
                 // The speedometer shows the refresh, not the round spinner.
@@ -274,6 +279,9 @@ export default function DashboardScreen() {
         )}
       </View>
 
+      {/* Withdraw, fixed at the bottom-right corner over the trip list. */}
+      <WithdrawShortcut />
+
       {pageLoading || refreshing ? <TruckLoader fill veil /> : null}
 
       {/* Tried to go off duty on a trip: not until it is delivered. */}
@@ -300,6 +308,7 @@ const styles = themed(() => ({
   topWrap: { paddingHorizontal: 10 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   emptyContent: { flexGrow: 1 },
+  listContent: { paddingBottom: 84 },
   dutyRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   dutyText: { ...Typography.h4.extraBold, color: AppColors.text, marginLeft: 8, flexShrink: 1 },
 }));

@@ -109,6 +109,11 @@ const STATUS_LOOK = (): Record<WithdrawStatus, { text: () => string; color: stri
     color: '#B54708',
     bg: tc('#FFFAEB'),
   },
+  partial: {
+    text: () => Strings.withdrawStatusPartial,
+    color: '#175CD3',
+    bg: tc('#EFF8FF'),
+  },
   paid: {
     text: () => Strings.withdrawStatusPaid,
     color: AppColors.success500,
@@ -363,6 +368,8 @@ export default function WithdrawScreen() {
   };
 
   const pending = data?.pending;
+  // Part paid: some money has been sent already, the rest is still to come.
+  const partPaid = pending?.status === 'partial';
   const nextDay = dayLabel(data?.nextPayoutDateIso);
 
   return (
@@ -394,10 +401,26 @@ export default function WithdrawScreen() {
 
           {/* What can be withdrawn, and when it is paid. */}
           <View style={styles.card}>
-            <Text style={styles.cardLabel}>{Strings.withdrawAvailable}</Text>
-            <Text style={styles.cardAmount}>{formatRupees(data?.available ?? 0)}</Text>
+            <View style={styles.cardTop}>
+              <View style={styles.cardIcon}>
+                <MaterialCommunityIcons name="wallet-outline" size={22} color={AppColors.white} />
+              </View>
+              <Text style={styles.cardLabel}>{Strings.withdrawAvailable}</Text>
+            </View>
+            <Text style={styles.cardAmount}>{`₹${formatRupees(data?.available ?? 0)}`}</Text>
+            {/* Wallet balance, and what an open request holds back from it. */}
             {data && data.balance !== data.available ? (
-              <Text style={styles.cardBalance}>{`${Strings.withdrawBalance}: ${formatRupees(data.balance)}`}</Text>
+              <View style={styles.cardStats}>
+                <View style={styles.cardStat}>
+                  <Text style={styles.cardStatLabel}>{Strings.withdrawBalance}</Text>
+                  <Text style={styles.cardStatValue}>{`₹${formatRupees(data.balance)}`}</Text>
+                </View>
+                <View style={styles.cardStatDivider} />
+                <View style={styles.cardStat}>
+                  <Text style={styles.cardStatLabel}>{Strings.withdrawOnHold}</Text>
+                  <Text style={styles.cardStatValue}>{`₹${formatRupees(Math.max(0, data.balance - data.available))}`}</Text>
+                </View>
+              </View>
             ) : null}
             <View style={styles.ruleRow}>
               <MaterialCommunityIcons name="calendar-clock" size={18} color={Primary.c200} />
@@ -405,21 +428,61 @@ export default function WithdrawScreen() {
             </View>
           </View>
 
-          {/* A request still waiting for Tuesday. */}
+          {/* A request still waiting for Tuesday, or part paid with the rest to come. */}
           {pending ? (
-            <View style={styles.pendingCard}>
+            <View style={[styles.pendingCard, partPaid && styles.partCard]}>
               <View style={styles.pendingHead}>
-                <MaterialCommunityIcons name="timer-sand" size={22} color="#B54708" />
-                <Text style={styles.pendingTitle}>{`${Strings.withdrawPendingTitle} · ${pending.label}`}</Text>
+                <View style={[styles.pendingIcon, partPaid && styles.partIcon]}>
+                  <MaterialCommunityIcons
+                    name={partPaid ? 'progress-check' : 'timer-sand'}
+                    size={20}
+                    color={partPaid ? '#175CD3' : '#B54708'}
+                  />
+                </View>
+                <View style={styles.flex1}>
+                  <Text style={[styles.pendingTitle, partPaid && styles.partTitle]}>
+                    {partPaid ? Strings.withdrawPartialTitle : Strings.withdrawPendingTitle}
+                  </Text>
+                  <Text style={styles.pendingLabel}>{pending.label}</Text>
+                </View>
+                <Text style={[styles.pendingAmount, partPaid && styles.partTitle]}>
+                  {`₹${formatRupees(partPaid ? pending.remainingAmount : pending.amount)}`}
+                </Text>
               </View>
+
+              {partPaid ? (
+                <>
+                  <ProgressBar value={(pending.paidAmount ?? 0) / Math.max(1, pending.amount)} />
+                  <View style={styles.statRow}>
+                    <Stat label={Strings.withdrawAskedLabel} value={pending.amount} />
+                    <Stat label={Strings.withdrawReceivedLabel} value={pending.paidAmount ?? 0} tone="good" />
+                    <Stat label={Strings.withdrawLeftLabel} value={pending.remainingAmount} tone="part" />
+                  </View>
+                </>
+              ) : null}
+
               <Text style={styles.pendingBody}>
-                {Strings.withdrawPendingBody
-                  .replace('{amount}', formatRupees(pending.amount))
-                  .replace('{day}', dayLabel(pending.payoutDateIso))}
+                {partPaid
+                  ? Strings.withdrawPartialBody
+                      .replace('{paid}', formatRupees(pending.paidAmount ?? 0))
+                      .replace('{amount}', formatRupees(pending.amount))
+                      .replace('{left}', formatRupees(pending.remainingAmount))
+                  : Strings.withdrawPendingBody
+                      .replace('{amount}', formatRupees(pending.amount))
+                      .replace('{day}', dayLabel(pending.payoutDateIso))}
               </Text>
-              {pending.payTo ? <Text style={styles.pendingSub}>{payToLine(pending.payTo)}</Text> : null}
+              {partPaid ? <PaymentLines item={pending} /> : null}
+              {pending.payTo ? (
+                <View style={styles.pendingPayTo}>
+                  <MaterialCommunityIcons name="bank-outline" size={16} color={TextShade.c600} />
+                  <Text style={styles.pendingSub}>{payToLine(pending.payTo)}</Text>
+                </View>
+              ) : null}
               <Pressable onPress={() => setCancelOpen(true)} disabled={busy} style={styles.pendingCancel}>
-                <Text style={styles.pendingCancelText}>{Strings.withdrawCancelRequest}</Text>
+                <MaterialCommunityIcons name="close-circle-outline" size={16} color={AppColors.error500} />
+                <Text style={styles.pendingCancelText}>
+                  {partPaid ? Strings.withdrawCancelRest : Strings.withdrawCancelRequest}
+                </Text>
               </Pressable>
             </View>
           ) : null}
@@ -682,11 +745,35 @@ export default function WithdrawScreen() {
 
           {/* Every request, newest first. */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>{Strings.withdrawHistory}</Text>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>{Strings.withdrawHistory}</Text>
+              {(data?.history ?? []).length ? (
+                <Text style={styles.histCount}>
+                  {Strings.withdrawRequestsCount.replace('{n}', String(data?.history.length ?? 0))}
+                </Text>
+              ) : null}
+            </View>
             {(data?.history ?? []).length === 0 ? (
-              <Text style={styles.empty}>{Strings.withdrawNoHistory}</Text>
+              <View style={styles.emptyBox}>
+                <MaterialCommunityIcons name="bank-transfer-out" size={36} color={TextShade.c400} />
+                <Text style={styles.empty}>{Strings.withdrawNoHistory}</Text>
+              </View>
             ) : (
-              (data?.history ?? []).map((r) => <HistoryRow key={r.id} item={r} />)
+              <>
+                {/* Everything received so far, every payment counted. */}
+                <View style={styles.receivedBox}>
+                  <MaterialCommunityIcons name="check-decagram" size={22} color={AppColors.success500} />
+                  <Text style={styles.receivedLabel}>{Strings.withdrawTotalReceived}</Text>
+                  <Text style={styles.receivedValue}>
+                    {`₹${formatRupees(
+                      (data?.history ?? []).reduce((sum, r) => sum + (r.paidAmount ?? (r.status === 'paid' ? r.amount : 0)), 0),
+                    )}`}
+                  </Text>
+                </View>
+                {(data?.history ?? []).map((r) => (
+                  <HistoryRow key={r.id} item={r} />
+                ))}
+              </>
             )}
           </View>
         </KeyboardAwareScrollView>
@@ -720,8 +807,14 @@ export default function WithdrawScreen() {
         visible={cancelOpen}
         tone="danger"
         icon="close-circle-outline"
-        title={Strings.withdrawCancelAskTitle}
-        message={Strings.withdrawCancelAskBody.replace('{amount}', formatRupees(pending?.amount ?? 0))}
+        title={partPaid ? Strings.withdrawCancelRestAskTitle : Strings.withdrawCancelAskTitle}
+        message={
+          partPaid
+            ? Strings.withdrawCancelRestAskBody
+                .replace('{paid}', formatRupees(pending?.paidAmount ?? 0))
+                .replace('{left}', formatRupees(pending?.remainingAmount ?? 0))
+            : Strings.withdrawCancelAskBody.replace('{amount}', formatRupees(pending?.amount ?? 0))
+        }
         confirmLabel={Strings.withdrawCancelYes}
         cancelLabel={Strings.withdrawConfirmNo}
         onConfirm={() => void cancelPending()}
@@ -909,48 +1002,144 @@ function TripPick({ trip, checked, onPress }: { trip: WithdrawTrip; checked: boo
   );
 }
 
-function HistoryRow({ item }: { item: WithdrawRequest }) {
-  const look = STATUS_LOOK()[item.status];
+/** A thin bar: how much of the request has been paid. */
+function ProgressBar({ value }: { value: number }) {
+  const pct = Math.max(0, Math.min(1, value)) * 100;
   return (
-    <View style={styles.histRow}>
-      <View style={styles.histMain}>
-        <Text style={styles.histTitle}>
-          {`${formatRupees(item.status === 'paid' ? (item.paidAmount ?? item.amount) : item.amount)}  ·  ${item.label}`}
-        </Text>
-        {item.status === 'paid' && item.paidAmount != null && item.paidAmount !== item.amount ? (
-          <Text style={styles.histSub}>
-            {Strings.withdrawAskedAmount.replace('{amount}', formatRupees(item.amount))}
-          </Text>
-        ) : null}
-        {item.kind === 'trips' && item.trips.length ? (
-          <Text style={styles.histSub}>
-            {Strings.withdrawForTrips.replace(
-              '{trips}',
-              item.trips.map((t) => `#${t.driverTripNumber ?? ''}`).join(', '),
-            )}
-          </Text>
-        ) : null}
-        {item.requestedAt ? <Text style={styles.histSub}>{item.requestedAt}</Text> : null}
-        {item.status === 'pending' && item.payoutDateIso ? (
-          <Text style={styles.histSub}>{Strings.withdrawDueOn.replace('{day}', dayLabel(item.payoutDateIso))}</Text>
-        ) : null}
-        {item.status === 'paid' && item.paidAt ? (
-          <Text style={styles.histSub}>{Strings.withdrawPaidOn.replace('{date}', item.paidAt)}</Text>
-        ) : null}
-        {item.status === 'paid' && item.utr ? (
-          <Text style={styles.histSub}>{Strings.withdrawUtr.replace('{utr}', item.utr)}</Text>
-        ) : null}
-        {item.status === 'rejected' && item.rejectReason ? (
-          <Text style={[styles.histSub, styles.histReason]}>
-            {Strings.withdrawReason.replace('{reason}', item.rejectReason)}
-          </Text>
-        ) : null}
-        {item.payTo ? <Text style={styles.histSub}>{payToLine(item.payTo)}</Text> : null}
-      </View>
-      <View style={[styles.chip, { backgroundColor: look.bg }]}>
-        <Text style={[styles.chipText, { color: look.color }]}>{look.text()}</Text>
-      </View>
+    <View style={styles.progressTrack}>
+      <View style={[styles.progressFill, { width: `${pct}%` }]} />
     </View>
+  );
+}
+
+/** One "Asked ₹500" figure under the bar. */
+function Stat({ label, value, tone }: { label: string; value: number; tone?: 'good' | 'part' }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={[styles.statValue, tone === 'good' && styles.statGood, tone === 'part' && styles.histPart]}>
+        {`₹${formatRupees(value)}`}
+      </Text>
+    </View>
+  );
+}
+
+/** Every payment on a request: "1. ₹500 paid 15 Dec · UTR 1234". */
+function PaymentLines({ item, always }: { item: WithdrawRequest; always?: boolean }) {
+  if (!item.payments.length) return null;
+  if (!always && item.payments.length < 2 && item.status !== 'partial') return null;
+  return (
+    <View style={styles.payLines}>
+      {item.payments.map((p, i) => (
+        <View key={i} style={styles.payLine}>
+          <MaterialCommunityIcons name="check-circle" size={16} color={AppColors.success500} />
+          <View style={styles.flex1}>
+            <Text style={styles.payLineText}>
+              {Strings.withdrawPaymentLine
+                .replace('{n}', String(i + 1))
+                .replace('{amount}', formatRupees(p.amount))
+                .replace('{date}', p.paidAt ?? '')
+                .trim()}
+            </Text>
+            {p.utr ? <Text style={styles.histSub}>{Strings.withdrawUtr.replace('{utr}', p.utr)}</Text> : null}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const STATUS_ICON: Record<WithdrawStatus, keyof typeof MaterialCommunityIcons.glyphMap> = {
+  pending: 'timer-sand',
+  partial: 'progress-check',
+  paid: 'check-circle-outline',
+  rejected: 'close-circle-outline',
+  cancelled: 'cancel',
+};
+
+/**
+ * One request in "Your withdrawals": status icon, amount, number and date,
+ * the status chip; a part-paid one also shows how much came. Tap for the
+ * details (each payment with its UTR, where it was sent, the reason).
+ */
+function HistoryRow({ item }: { item: WithdrawRequest }) {
+  const [open, setOpen] = useState(false);
+  const look = STATUS_LOOK()[item.status];
+  const partPaid = item.status === 'partial';
+  const paid = item.paidAmount ?? (item.status === 'paid' ? item.amount : 0);
+  // The big figure: what came for a paid one, what was asked otherwise.
+  const shown = item.status === 'paid' ? paid : item.amount;
+  const showParts = partPaid || item.restClosed || (item.status === 'paid' && paid !== item.amount);
+  const faded = item.status === 'cancelled' || item.status === 'rejected';
+  return (
+    <Pressable
+      onPress={() => setOpen((v) => !v)}
+      style={({ pressed }) => [styles.histCard, pressed && styles.histPressed]}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+    >
+      <View style={styles.histHead}>
+        <View style={[styles.histIcon, { backgroundColor: look.bg }]}>
+          <MaterialCommunityIcons name={STATUS_ICON[item.status]} size={20} color={look.color} />
+        </View>
+        <View style={styles.histMain}>
+          <Text style={[styles.histTitle, faded && styles.histFaded]}>{`₹${formatRupees(shown)}`}</Text>
+          <Text style={styles.histSub} numberOfLines={1}>
+            {[item.label, item.requestedAt].filter(Boolean).join('  ·  ')}
+          </Text>
+        </View>
+        <View style={styles.histRight}>
+          <View style={[styles.chip, { backgroundColor: look.bg }]}>
+            <Text style={[styles.chipText, { color: look.color }]}>{look.text()}</Text>
+          </View>
+          <MaterialCommunityIcons name={open ? 'chevron-up' : 'chevron-down'} size={20} color={TextShade.c400} />
+        </View>
+      </View>
+
+      {showParts ? (
+        <View style={styles.histParts}>
+          <ProgressBar value={paid / Math.max(1, item.amount)} />
+          <Text style={[styles.histSub, partPaid && styles.histPart]}>
+            {Strings.withdrawPaidOfAsked.replace('{paid}', formatRupees(paid)).replace('{amount}', formatRupees(item.amount))}
+            {partPaid ? `  ·  ${Strings.withdrawLeftLabel} ₹${formatRupees(item.remainingAmount)}` : ''}
+          </Text>
+        </View>
+      ) : null}
+      {item.status === 'pending' && item.payoutDateIso ? (
+        <Text style={[styles.histSub, styles.histDue]}>{Strings.withdrawDueOn.replace('{day}', dayLabel(item.payoutDateIso))}</Text>
+      ) : null}
+      {item.status === 'rejected' && item.rejectReason ? (
+        <Text style={[styles.histSub, styles.histReason]}>{Strings.withdrawReason.replace('{reason}', item.rejectReason)}</Text>
+      ) : null}
+
+      {open ? (
+        <View style={styles.histDetails}>
+          {item.status === 'paid' && item.restClosed ? (
+            <Text style={styles.histSub}>
+              {Strings.withdrawRestNotSent.replace('{left}', formatRupees(Math.max(0, item.amount - paid)))}
+            </Text>
+          ) : null}
+          {item.restClosed && item.rejectReason ? (
+            <Text style={[styles.histSub, styles.histReason]}>{Strings.withdrawReason.replace('{reason}', item.rejectReason)}</Text>
+          ) : null}
+          {item.kind === 'trips' && item.trips.length ? (
+            <Text style={styles.histSub}>
+              {Strings.withdrawForTrips.replace('{trips}', item.trips.map((t) => `#${t.driverTripNumber ?? ''}`).join(', '))}
+            </Text>
+          ) : null}
+          <PaymentLines item={item} always />
+          {item.payTo ? (
+            <View style={styles.histPayTo}>
+              <MaterialCommunityIcons name="bank-outline" size={16} color={TextShade.c600} />
+              <Text style={styles.histPayToText}>
+                <Text style={styles.histPayToLabel}>{`${Strings.withdrawSentTo}: `}</Text>
+                {payToLine(item.payTo).split('\n').join('  ·  ')}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -981,18 +1170,35 @@ const styles = themed(() => ({
     flex: 1,
   },
 
-  card: { borderRadius: 16, padding: 20, backgroundColor: AppColors.primary },
+  card: { borderRadius: 18, padding: 20, backgroundColor: AppColors.primary },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
   cardLabel: { ...Typography.body2.regular, color: Primary.c200 },
   cardAmount: {
-    ...Typography.h2.extraBold,
+    ...Typography.h1.extraBold,
     color: AppColors.white,
-    marginTop: 4,
+    marginTop: 10,
   },
-  cardBalance: {
-    ...Typography.caption.regular,
-    color: Primary.c200,
-    marginTop: 2,
+  cardStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
+  cardStat: { flex: 1 },
+  cardStatDivider: { width: 1, alignSelf: 'stretch', marginHorizontal: 12, backgroundColor: 'rgba(255,255,255,0.25)' },
+  cardStatLabel: { ...Typography.caption.regular, color: Primary.c200 },
+  cardStatValue: { ...Typography.subtitle2.extraBold, color: AppColors.white, marginTop: 2 },
   qrThumb: {
     width: 56,
     height: 56,
@@ -1070,13 +1276,51 @@ const styles = themed(() => ({
 
   pendingCard: {
     marginTop: 14,
-    padding: 14,
-    borderRadius: 12,
+    padding: 16,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: tc('#FEDF89'),
     backgroundColor: tc('#FFFAEB'),
   },
-  pendingHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pendingHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pendingIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tc('#FEF0C7'),
+  },
+  partIcon: { backgroundColor: tc('#D1E9FF') },
+  pendingLabel: { ...Typography.caption.regular, color: TextShade.c600, marginTop: 1 },
+  pendingAmount: { ...Typography.h4.extraBold, color: '#B54708' },
+  pendingPayTo: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 10 },
+  flex1: { flex: 1 },
+  partCard: { backgroundColor: tc('#EFF8FF'), borderColor: tc('#B2DDFF') },
+  partTitle: { color: '#175CD3' },
+  progressTrack: {
+    height: 8,
+    borderRadius: 4,
+    marginTop: 12,
+    overflow: 'hidden',
+    backgroundColor: TextShade.c200,
+  },
+  progressFill: { height: 8, borderRadius: 4, backgroundColor: '#2E90FA' },
+  statRow: { flexDirection: 'row', marginTop: 10, gap: 8 },
+  stat: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: AppColors.white,
+  },
+  statLabel: { ...Typography.caption.regular, color: TextShade.c600 },
+  statValue: { ...Typography.subtitle2.extraBold, color: AppColors.text, marginTop: 2 },
+  statGood: { color: AppColors.success500 },
+  payLines: { marginTop: 10, gap: 6 },
+  payLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  payLineText: { ...Typography.body2.bold, color: AppColors.text },
+  histPart: { color: '#175CD3', fontWeight: '700' },
   pendingTitle: { ...Typography.subtitle2.extraBold, color: '#B54708' },
   pendingBody: {
     ...Typography.body1.bold,
@@ -1088,9 +1332,21 @@ const styles = themed(() => ({
     color: TextShade.c700,
     marginTop: 2,
   },
-  pendingCancel: { alignSelf: 'flex-start', marginTop: 10, paddingVertical: 6 },
+  pendingCancel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    marginTop: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: tc('#FDA29B'),
+    backgroundColor: AppColors.white,
+  },
   pendingCancelText: {
-    ...Typography.button2.extraBold,
+    ...Typography.caption.extraBold,
     color: AppColors.error500,
   },
 
@@ -1285,15 +1541,68 @@ const styles = themed(() => ({
   allText: { ...Typography.button2.extraBold, color: AppColors.primary },
 
   empty: { ...Typography.body2.regular, color: TextShade.c600 },
-  histRow: {
+  emptyBox: {
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 24,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: TextShade.c200,
+  },
+  histCount: { ...Typography.caption.regular, color: TextShade.c600, marginBottom: 10 },
+  receivedBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: TextShade.c200,
+    gap: 10,
+    padding: 14,
+    marginBottom: 10,
+    borderRadius: 14,
+    backgroundColor: AppColors.success50,
   },
-  histMain: { flex: 1, paddingRight: 10 },
-  histTitle: { ...Typography.subtitle2.extraBold, color: AppColors.text },
+  receivedLabel: { ...Typography.body2.bold, color: AppColors.text, flex: 1 },
+  receivedValue: { ...Typography.subtitle1.extraBold, color: AppColors.success500 },
+  histCard: {
+    padding: 14,
+    marginBottom: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: TextShade.c200,
+    backgroundColor: AppColors.white,
+  },
+  histPressed: { opacity: 0.85 },
+  histHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  histIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  histRight: { alignItems: 'flex-end', gap: 4 },
+  histParts: { marginTop: 2 },
+  histDue: { marginTop: 8 },
+  histFaded: { color: TextShade.c600, textDecorationLine: 'line-through' },
+  histDetails: {
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: TextShade.c200,
+  },
+  histPayTo: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    marginTop: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: TextShade.c100,
+  },
+  histPayToText: { ...Typography.caption.regular, color: TextShade.c700, flex: 1 },
+  histPayToLabel: { ...Typography.caption.extraBold, color: TextShade.c700 },
+  histMain: { flex: 1 },
+  histTitle: { ...Typography.subtitle1.extraBold, color: AppColors.text },
   histSub: {
     ...Typography.caption.regular,
     color: TextShade.c600,

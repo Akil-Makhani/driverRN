@@ -23,6 +23,7 @@ import {
   ensureDeliveryCodeCategory,
 } from '@/core/services/notification-manager';
 
+import { ReceivedDeliveryCodes } from '@/core/storage/received-delivery-codes';
 import { AppColors, Primary, TextShade } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
@@ -99,6 +100,8 @@ export function listenForDeliveryCodes(): () => void {
     if (!notice) return;
     const store = useDeliveryCodeNotice.getState();
     if (r.actionIdentifier === COPY_CODE_ACTION) {
+      // Copied from the shade: the Delivered box fills itself too.
+      ReceivedDeliveryCodes.remember(notice.tripId, notice.code);
       void copyDeliveryCode(notice.code).then((ok) => store.show({ ...notice, copied: ok }));
     } else {
       store.show(notice);
@@ -130,6 +133,14 @@ export function DeliveryCodeNoticeHost() {
 
   if (!notice) return null;
 
+  // OK, Copy code and Open trip all mean "got it": the trip's Delivered sheet
+  // then opens with this code already filled in.
+  const keep = () => ReceivedDeliveryCodes.remember(notice.tripId, notice.code);
+  const done = () => {
+    keep();
+    hide();
+  };
+
   const meta = [
     notice.orderNumber ? `${Strings.codeNoticeOrder} ${notice.orderNumber}` : null,
     notice.driverTripNumber ? `${Strings.codeNoticeTrip} #${notice.driverTripNumber}` : null,
@@ -138,7 +149,7 @@ export function DeliveryCodeNoticeHost() {
     .join('  ·  ');
 
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={hide}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={done}>
       <View style={styles.scrim}>
         <View style={styles.card}>
           <View style={styles.head}>
@@ -166,6 +177,7 @@ export function DeliveryCodeNoticeHost() {
             <Pressable
               style={[styles.copy, copied && styles.copyDone]}
               onPress={() => {
+                keep();
                 void copyDeliveryCode(notice.code).then((ok) => ok && setCopied(true));
               }}
             >
@@ -187,14 +199,14 @@ export function DeliveryCodeNoticeHost() {
                   style={[styles.button, styles.secondary]}
                   onPress={() => {
                     const id = notice.tripId;
-                    hide();
+                    done();
                     router.push(`/trip/${id}`);
                   }}
                 >
                   <Text style={styles.secondaryText}>{Strings.codeNoticeOpenTrip}</Text>
                 </Pressable>
               ) : null}
-              <Pressable style={[styles.button, styles.primary]} onPress={hide}>
+              <Pressable style={[styles.button, styles.primary]} onPress={done}>
                 <Text style={styles.primaryText}>{Strings.codeNoticeOk}</Text>
               </Pressable>
             </View>

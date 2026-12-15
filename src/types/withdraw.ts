@@ -10,7 +10,15 @@ import { type Envelope, list, num, str } from './api';
 import { formatTimestamp } from '@/core/utils/date-format';
 
 export type PayoutMethod = 'upi' | 'bank';
-export type WithdrawStatus = 'pending' | 'paid' | 'rejected' | 'cancelled';
+/** partial = the office sent part of it; the rest is still to come. */
+export type WithdrawStatus = 'pending' | 'partial' | 'paid' | 'rejected' | 'cancelled';
+
+/** One payment the office made on a request (several when paid in parts). */
+export interface WithdrawPayment {
+  amount: number;
+  utr?: string;
+  paidAt?: string;
+}
 
 /**
  * The bank's answer when the account was saved (Cashfree check on the
@@ -69,8 +77,13 @@ export interface WithdrawRequest {
   /** The Tuesday it is (or was) due, as an ISO time. */
   payoutDateIso?: string;
   paidAt?: string;
-  /** What the office actually paid, when it is not the amount asked. */
+  /** What the office has sent so far (the sum of `payments`). */
   paidAmount?: number;
+  /** Still to come while waiting / part paid; 0 otherwise. */
+  remainingAmount: number;
+  /** Part paid, and the rest closed by the office or cancelled by the driver. */
+  restClosed: boolean;
+  payments: WithdrawPayment[];
   utr?: string;
   rejectReason?: string;
 }
@@ -132,7 +145,7 @@ const parseTrip = (j: any): WithdrawTrip => ({
   withdrawLabel: str(j?.withdrawLabel ?? undefined) || undefined,
 });
 
-const STATUSES: WithdrawStatus[] = ['pending', 'paid', 'rejected', 'cancelled'];
+const STATUSES: WithdrawStatus[] = ['pending', 'partial', 'paid', 'rejected', 'cancelled'];
 
 export const parseWithdrawRequest = (j: any): WithdrawRequest => ({
   id: str(j?._id) ?? '',
@@ -151,6 +164,13 @@ export const parseWithdrawRequest = (j: any): WithdrawRequest => ({
   paidAt: formatTimestamp(j?.paidAt),
   utr: str(j?.utr ?? undefined) || undefined,
   paidAmount: num(j?.paidAmount ?? undefined),
+  remainingAmount: num(j?.remainingAmount ?? undefined) ?? 0,
+  restClosed: j?.restClosed === true,
+  payments: list(j?.payments, (p: any) => ({
+    amount: num(p?.amount) ?? 0,
+    utr: str(p?.utr ?? undefined) || undefined,
+    paidAt: formatTimestamp(p?.paidAt),
+  })),
   rejectReason: str(j?.rejectReason ?? undefined) || undefined,
 });
 

@@ -1,5 +1,6 @@
 /**
- * Route icon shown on a dashboard trip cell.
+ * Route icon shown on a dashboard trip cell: the Google Maps pin, since the
+ * tap opens directions in Google Maps.
  *
  * The trip-list endpoint returns `pickupAddress` as a bare display string and
  * no delivery address at all, so the full addresses are fetched on demand from
@@ -7,10 +8,10 @@
  * unchanged (one request, as before) and costs a request only when the driver
  * actually wants directions.
  */
-import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet } from 'react-native';
 
+import { GoogleMapsIcon } from '@/components/google-maps-icon';
 import { AppColors, Primary } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { DashboardRepository } from '@/core/services/dashboard-repository';
@@ -72,7 +73,7 @@ export function RouteButton({ tripId }: Props) {
       {isLoading ? (
         <ActivityIndicator size="small" color={AppColors.primary} />
       ) : (
-        <Ionicons name="map-outline" size={18} color={AppColors.primary} />
+        <GoogleMapsIcon size={22} />
       )}
     </Pressable>
   );
@@ -86,7 +87,8 @@ const styles = themed(() => ({
     borderRadius: 8,
     borderWidth: 1,
     borderColor: Primary.c300,
-    backgroundColor: Primary.c100,
+    // White, so the pin's own colours read as the Google Maps logo.
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
