@@ -54,6 +54,7 @@ import { DeliveryCelebration } from '@/features/trip/delivery-celebration';
 import { PhotoViewer } from '@/features/trip/photo-viewer';
 import { asFileList, useTripDetailStore } from '@/features/trip/trip-detail-store';
 import type { PhotoSlot } from '@/features/trip/trip-photo-slots';
+import { useNearPlace } from '@/features/trip/use-near-place';
 import { TruckLoader } from '@/components/truck-loader';
 import { formatTimestamp } from '@/core/utils/date-format';
 import { themed } from '@/core/theme/themed';
@@ -161,6 +162,12 @@ export default function TripDetailScreen() {
    */
   const isTempo = trip?.orderKind === 'tempo';
   const loadedLines = isTempo ? (trip.productDifferences?.dispatched ?? []) : [];
+  /** VEHICLE THERE waits until the driver is actually at the pickup. */
+  const nearPlace = useNearPlace(
+    trip?.pickupAddress,
+    'pickup',
+    status === TripStatusNumber.accepted,
+  );
 
   /**
    * Back to the dashboard once a step has landed: the driver's next move is
@@ -471,7 +478,11 @@ export default function TripDetailScreen() {
                 onKnowMorePress={() => setKnowMoreOpen(true)}
               />
             )}
-            <ShipmentStatusTracker status={reachedBeforeCancel} cancelled={isCancelled} />
+            <ShipmentStatusTracker
+              status={reachedBeforeCancel}
+              cancelled={isCancelled}
+              vehicleReached={isReached}
+            />
 
             {/* Renders itself away outside accepted…in-transit, so the trip
                 screen does not need to duplicate that condition. */}
@@ -514,6 +525,8 @@ export default function TripDetailScreen() {
             canRoute={canShowRoute(activeDestination(trip))}
             isOrderLoaded={trip?.isOrderLoaded ?? false}
             isReached={isReached}
+            nearPlace={nearPlace.near}
+            placeDistanceM={nearPlace.distanceM}
             onDecline={() => void changeStatus(TripStatus.rejected, true)}
             onAccept={() => void changeStatus(TripStatus.accepted)}
             onDirections={() => openDirections()}
@@ -650,8 +663,10 @@ export default function TripDetailScreen() {
 /** Confirm Load's photos on a tempo trip. A function: Strings follow the language. */
 const LOAD_PHOTOS = (): PhotoSlot[] => [
   { type: DocumentType.loadingImage, label: Strings.loadingPhoto },
-  { type: DocumentType.weightSlip, label: Strings.weightSlipPhoto },
   { type: DocumentType.invoice, label: Strings.companyInvoicePhoto },
+  // Not every loading point hands out a weight slip, so it is the one photo
+  // Confirm Load lets the driver skip (and comes last); the other two stay required.
+  { type: DocumentType.weightSlip, label: Strings.weightSlipPhoto, optional: true },
 ];
 
 /** Delivered's photos on a tempo trip. */
@@ -719,6 +734,8 @@ function ActionBar({
   canRoute,
   isOrderLoaded,
   isReached,
+  nearPlace,
+  placeDistanceM,
   onDecline,
   onAccept,
   onDirections,
@@ -732,6 +749,9 @@ function ActionBar({
   canRoute: boolean;
   isOrderLoaded: boolean;
   isReached: boolean;
+  /** At the pickup (Accepted): see useNearPlace. */
+  nearPlace: boolean;
+  placeDistanceM: number | null;
   onDecline: () => void;
   onAccept: () => void;
   onDirections: () => void;
@@ -744,6 +764,13 @@ function ActionBar({
   // Directions are offered whenever the destination resolves to an address:
   // the pickup while accepted, the drop once In Transit (activeDestination).
   const directions = canRoute ? { title: Strings.getDirection, onPress: onDirections } : undefined;
+  /** "3.2 km" / "450 m" to the pickup or drop, for the hint; '' when unknown. */
+  const away =
+    placeDistanceM == null
+      ? ''
+      : placeDistanceM >= 1000
+        ? `${(placeDistanceM / 1000).toFixed(1)} km`
+        : `${placeDistanceM} m`;
 
   switch (status) {
     case TripStatusNumber.assigned:
@@ -758,6 +785,20 @@ function ActionBar({
       // Directions are offered whenever both ends resolve to an address.
       // Cancelling lives in the app bar's overflow menu, not here — see
       // components/overflow-menu.tsx for why it is not a button in this row.
+      // Vehicle There only once the phone is at the pickup (useNearPlace);
+      // until then the way there is the one thing to do.
+      if (!nearPlace && directions) {
+        return (
+          <BottomActionBar
+            note={
+              away
+                ? Strings.vehicleThereWhenAtPickupAway.replace('{distance}', away)
+                : Strings.vehicleThereWhenAtPickup
+            }
+            primary={directions}
+          />
+        );
+      }
       return (
         <BottomActionBar
           secondary={directions}

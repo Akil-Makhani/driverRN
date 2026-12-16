@@ -31,9 +31,19 @@ interface Props {
   status: number;
   /** A cancelled trip: only the steps it reached are ticked, and no truck. */
   cancelled?: boolean;
+  /**
+   * In Transit and marked reached at the drop (trip.reachedAt): the Vehicle
+   * Reached step between In Transit and Delivered. Not a status number of its
+   * own on the server, so it comes in separately.
+   */
+  vehicleReached?: boolean;
 }
 
-export function ShipmentStatusTracker({ status: reached, cancelled = false }: Props) {
+export function ShipmentStatusTracker({
+  status: reached,
+  cancelled = false,
+  vehicleReached = false,
+}: Props) {
   // The truck marks where a live trip is now; a cancelled one is going nowhere.
   // Past Delivered there is no segment, so the number never matches one.
   const status = cancelled ? Math.min(reached, TripStatusNumber.delivered) : reached;
@@ -67,7 +77,17 @@ export function ShipmentStatusTracker({ status: reached, cancelled = false }: Pr
       />
       <Connector
         active={status >= TripStatusNumber.inTransit}
-        truckHere={truckAt === TripStatusNumber.inTransit}
+        truckHere={truckAt === TripStatusNumber.inTransit && !vehicleReached}
+      />
+
+      <Node
+        label={Strings.statusVehicleReached}
+        active={vehicleReached || status >= TripStatusNumber.delivered}
+        align="center"
+      />
+      <Connector
+        active={vehicleReached || status >= TripStatusNumber.delivered}
+        truckHere={truckAt === TripStatusNumber.inTransit && vehicleReached}
       />
 
       <Node
@@ -94,7 +114,7 @@ function Node({
           swapped in the source assets. Preserved from the Flutter mapping. */}
       <Image source={active ? Images.disable : Images.enable} style={styles.nodeIcon} />
       <Text
-        numberOfLines={1}
+        numberOfLines={2}
         style={[
           styles.nodeLabel,
           { color: active ? ACTIVE_COLOR() : INACTIVE_COLOR() },
@@ -151,12 +171,14 @@ const styles = themed(() => ({
     marginTop: 8,
     fontSize: 12,
     fontWeight: 'bold',
-    width: 90,
+    // Five steps share the row, so a label is narrower than it was with four
+    // and wraps to a second line ("Vehicle / Reached") instead of overlapping.
+    width: 72,
     textAlign: 'center',
   },
-  // Pull the outermost labels back inside the screen edges.
-  labelStart: { textAlign: 'left', marginLeft: 60 },
-  labelEnd: { textAlign: 'right', marginRight: 60 },
+  // Pull the outermost labels back inside the screen edges (width - node width).
+  labelStart: { textAlign: 'left', marginLeft: 42 },
+  labelEnd: { textAlign: 'right', marginRight: 42 },
   connector: {
     flex: 1,
     height: 30,

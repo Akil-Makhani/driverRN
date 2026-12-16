@@ -16,6 +16,7 @@ const PENDING_REGISTRATION_KEY = 'pending_registration_mobile';
 const DEVICE_SECRET_KEY = 'registration_device_secret';
 const DETAILS_PENDING_KEY = 'registration_details_pending';
 const TEST_LOCATION_ACCESS_KEY = 'tracking.testLocationAccess';
+const TEST_AT_PICKUP_KEY = 'tracking.testAtPickup';
 
 /** 32 bytes as hex — the length the API requires of a device secret. */
 const SECRET_BYTES = 32;
@@ -136,6 +137,22 @@ export const Preference = {
   },
   hasTestLocationAccess(): boolean {
     return storage.getBoolean(TEST_LOCATION_ACCESS_KEY) === true;
+  },
+
+  /**
+   * Test location drivers only: treat the driver as standing at the pickup, so
+   * Vehicle There can be tested without driving there. Ignored (and so off)
+   * for a driver without Test location access.
+   */
+  setTestAtPickup(on: boolean): void {
+    if (on) storage.set(TEST_AT_PICKUP_KEY, true);
+    else storage.remove(TEST_AT_PICKUP_KEY);
+  },
+  isTestAtPickup(): boolean {
+    return (
+      storage.getBoolean(TEST_LOCATION_ACCESS_KEY) === true &&
+      storage.getBoolean(TEST_AT_PICKUP_KEY) === true
+    );
   },
 
   /**

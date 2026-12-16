@@ -15,6 +15,8 @@ interface Props {
   /** The outlined (secondary) action. Omit for a single-button bar. */
   secondary?: { title: string; onPress: () => void };
   primary: { title: string; onPress: () => void };
+  /** A line above the buttons, e.g. why a step is not offered yet. */
+  note?: string;
 }
 
 /**
@@ -22,11 +24,12 @@ interface Props {
  * not live in this bar — cancelling an accepted trip sits in the app bar's
  * overflow menu instead, because a driver taps this bar from memory.
  */
-export function BottomActionBar({ secondary, primary }: Props) {
+export function BottomActionBar({ secondary, primary, note }: Props) {
   const insets = useSafeAreaInsets();
 
   return (
     <View style={[styles.container, { paddingBottom: insets.bottom }]}>
+      {note ? <Text style={styles.note}>{note}</Text> : null}
       <View style={styles.row}>
         {secondary && (
           <>
@@ -58,6 +61,12 @@ const styles = themed(() => ({
     shadowRadius: 13.1,
   },
   row: { flexDirection: 'row', alignItems: 'center' },
+  note: {
+    ...Typography.body2.semiBold,
+    color: AppColors.text,
+    textAlign: 'center',
+    marginBottom: 10,
+  },
   gap: { width: 15 },
   secondaryButton: {
     flex: 1,

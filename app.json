@@ -92,6 +92,8 @@
       ],
       "./plugins/with-crop-button-label",
       "./plugins/with-optional-features",
+      "./plugins/with-cashfree-checkout-ui",
+      "./plugins/with-cashfree-subscription",
       [
         "expo-location",
         {

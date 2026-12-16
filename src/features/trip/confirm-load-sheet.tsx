@@ -298,7 +298,7 @@ export function ConfirmLoadSheet({
                   return;
                 }
                 // The office will not dispatch a tempo load without the
-                // loading photo, weight slip and company invoice.
+                // loading photo and company invoice; the weight slip is optional.
                 if (
                   photoSlots?.length &&
                   !checkPhotos(photoSlots, Strings.confirmLoad, Strings.loadPhotosRequired)

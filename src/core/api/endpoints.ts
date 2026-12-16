@@ -105,6 +105,15 @@ export const ApiUrls = {
   withdrawPayoutDetails: '/driver/withdrawals/payout-details',
   withdrawQrUploadUrl: '/driver/withdrawals/qr-upload-url',
   withdrawCancel: (id: string) => `/driver/withdrawals/${id}/cancel`,
+  /** Ring first on every order; paid from the wallet or to the office. */
+  subscription: '/driver/subscription',
+  subscriptionPayFromWallet: '/driver/subscription/pay-from-wallet',
+  subscriptionPayOnline: '/driver/subscription/pay-online',
+  subscriptionVerifyOnline: (id: string) => `/driver/subscription/pay-online/${id}/verify`,
+  subscriptionAwaitOnline: (id: string) => `/driver/subscription/pay-online/${id}/await`,
+  subscriptionUpiLinks: (id: string) => `/driver/subscription/pay-online/${id}/upi-links`,
+  subscriptionAutopayOn: '/driver/subscription/autopay/on',
+  subscriptionAutopayOff: '/driver/subscription/autopay/off',
 
   // Pre-account registration. These are the only endpoints that carry no
   // Authorization header — a driver applying for an account has no token yet,

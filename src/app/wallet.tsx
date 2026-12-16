@@ -41,10 +41,12 @@ import type {
   WalletCharge,
   WalletPayment,
   WalletRefund,
+  WalletSubscription,
   WalletTrip,
 } from '@/types/wallet';
 import { TruckLoader } from '@/components/truck-loader';
 import { themed } from '@/core/theme/themed';
+import { useWalletPushRefresh } from '@/features/notification/use-wallet-push-refresh';
 
 type Tab = 'all' | 'trips' | 'payments' | 'charges' | 'refunds';
 
@@ -53,7 +55,8 @@ type Row =
   | { kind: 'payment'; key: string; at: number; payment: WalletPayment }
   | { kind: 'charge'; key: string; at: number; charge: WalletCharge }
   | { kind: 'refund'; key: string; at: number; refund: WalletRefund }
-  | { kind: 'cancelPay'; key: string; at: number; pay: WalletCancelPay };
+  | { kind: 'cancelPay'; key: string; at: number; pay: WalletCancelPay }
+  | { kind: 'subscription'; key: string; at: number; sub: WalletSubscription };
 
 const timeOf = (iso?: string): number => {
   const t = iso ? Date.parse(iso) : NaN;
@@ -98,6 +101,15 @@ const cancelPayRows = (w: Wallet | null): Row[] =>
     pay,
   }));
 
+// A subscription paid from the wallet: money out, like a payment.
+const subscriptionRows = (w: Wallet | null): Row[] =>
+  (w?.subscriptions ?? []).map((sub, i) => ({
+    kind: 'subscription',
+    key: `subscription-${sub.id ?? i}`,
+    at: timeOf(sub.paidAtIso),
+    sub,
+  }));
+
 /** Each tab's rows. All is every entry, newest first, like a bank statement. */
 const rowsFor = (tab: Tab, w: Wallet | null): Row[] => {
   switch (tab) {
@@ -116,6 +128,7 @@ const rowsFor = (tab: Tab, w: Wallet | null): Row[] => {
         ...paymentRows(w),
         ...chargeRows(w),
         ...refundRows(w),
+        ...subscriptionRows(w),
       ].sort(
         (a, b) => b.at - a.at,
       );
@@ -167,6 +180,11 @@ export default function WalletScreen() {
     void load().finally(() => setLoading(false));
     void useNotificationStore.getState().getNotificationCount();
   }, [load]);
+  // Paid / not approved / wallet pushes reload this screen as they arrive.
+  useWalletPushRefresh(() => {
+    void load();
+    void useNotificationStore.getState().getNotificationCount();
+  });
 
   const refresh = () => {
     setRefreshing(true);
@@ -293,6 +311,8 @@ export default function WalletScreen() {
                 return <PaymentRow payment={item.payment} />;
               case 'cancelPay':
                 return <CancelPayRow pay={item.pay} onPress={() => openTrip(item.pay.tripId)} />;
+              case 'subscription':
+                return <SubscriptionRow sub={item.sub} onPress={() => router.push('/subscription')} />;
               default:
                 return <TripRow trip={item.trip} onPress={() => openTrip(item.trip.tripId)} />;
             }
@@ -346,6 +366,7 @@ const ROW_ICONS = () => ({
   charge: { name: 'truck-remove', color: AppColors.error500, bg: tc('#FEF3F2') },
   refund: { name: 'cash-refund', color: '#7A5AF8', bg: tc('#F4F3FF') },
   cancelPay: { name: 'wallet-plus-outline', color: AppColors.success500, bg: AppColors.success50 },
+  subscription: { name: 'crown-outline', color: '#B54708', bg: tc('#FFFAEB') },
 } as const);
 
 function RowIcon({ kind }: { kind: keyof ReturnType<typeof ROW_ICONS> }) {
@@ -416,6 +437,20 @@ function ChargeRow({ charge, onPress }: { charge: WalletCharge; onPress: () => v
         {charge.chargedAt ? <Text style={styles.rowDate}>{charge.chargedAt}</Text> : null}
       </View>
       <Text style={styles.rowAmountOut}>{`-${formatRupees(charge.amount)}`}</Text>
+    </Pressable>
+  );
+}
+
+/** A subscription paid from the wallet: minus, opens the Subscription screen. */
+function SubscriptionRow({ sub, onPress }: { sub: WalletSubscription; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.row}>
+      <RowIcon kind="subscription" />
+      <View style={styles.rowMain}>
+        <Text style={styles.rowTitle}>{Strings.walletSubscriptionTitle.replace('{days}', String(sub.days))}</Text>
+        {sub.paidAt ? <Text style={styles.rowDate}>{sub.paidAt}</Text> : null}
+      </View>
+      <Text style={styles.rowAmountOut}>{`-${formatRupees(sub.amount)}`}</Text>
     </Pressable>
   );
 }

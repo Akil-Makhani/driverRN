@@ -98,6 +98,15 @@ export interface WalletCancelPay {
   creditedAtIso?: string;
 }
 
+/** A subscription paid from the wallet (sidebar > Subscription): a debit. */
+export interface WalletSubscription {
+  id?: string;
+  amount: number;
+  days: number;
+  paidAt?: string;
+  paidAtIso?: string;
+}
+
 export interface Wallet {
   summary: WalletSummary;
   trips: WalletTrip[];
@@ -105,6 +114,7 @@ export interface Wallet {
   charges: WalletCharge[];
   refunds: WalletRefund[];
   cancelPay: WalletCancelPay[];
+  subscriptions: WalletSubscription[];
   /** The weekly withdraw payout day (App Setting), 0 = Sunday ... 6 = Saturday. */
   payoutWeekday: number;
 }
@@ -169,6 +179,14 @@ const parseCancelPay = (j: any): WalletCancelPay => ({
   creditedAtIso: str(j?.creditedAt ?? undefined),
 });
 
+const parseSubscription = (j: any): WalletSubscription => ({
+  id: str(j?._id),
+  amount: num(j?.amount) ?? 0,
+  days: num(j?.days) ?? 0,
+  paidAt: formatTimestamp(j?.paidAt),
+  paidAtIso: str(j?.paidAt ?? undefined),
+});
+
 export const parseWalletResponse = (j: any): WalletResponse => ({
   status: j?.status,
   message: j?.message,
@@ -187,6 +205,7 @@ export const parseWalletResponse = (j: any): WalletResponse => ({
         charges: list(j.data.charges, parseCharge),
         refunds: list(j.data.refunds, parseRefund),
         cancelPay: list(j.data.cancelPay, parseCancelPay),
+        subscriptions: list(j.data.subscriptions, parseSubscription),
         payoutWeekday: Number.isInteger(j.data.payoutWeekday) ? j.data.payoutWeekday : 2,
       }
     : null,

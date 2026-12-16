@@ -17,6 +17,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -29,6 +30,7 @@ import { Typography } from '@/core/constants/typography';
 import { useSession } from '@/core/session';
 import { JobRepository } from '@/core/services/job-repository';
 import { LocationTracker } from '@/core/services/location-tracker';
+import { Preference } from '@/core/storage/preference';
 import { themed } from '@/core/theme/themed';
 
 /** Matches the server's MAX_TEST_PICKUPS. */
@@ -58,6 +60,8 @@ export default function TestLocationScreen() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  /** Trip page: act as if standing at the pickup, so VEHICLE THERE shows. */
+  const [atPickup, setAtPickup] = useState(() => Preference.isTestAtPickup());
   const allowed = useSession((s) => s.user?.testLocationAccess === true);
 
   // The admin can switch access off while the driver is on this screen; the
@@ -114,6 +118,8 @@ export default function TestLocationScreen() {
   const clearAll = async () => {
     // The single stand-in position from older builds goes too.
     await LocationTracker.setTestLocation(null);
+    Preference.setTestAtPickup(false);
+    setAtPickup(false);
     setRows(['', '']);
     await save([]);
   };
@@ -178,6 +184,28 @@ export default function TestLocationScreen() {
         <Pressable disabled={busy} onPress={() => void clearAll()} style={styles.option}>
           <Text style={styles.optionText}>Clear all - use real GPS</Text>
         </Pressable>
+
+        {/* VEHICLE THERE on the trip page only shows at the pickup; this
+            stands the tester there without travelling. On this phone only. */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Trip: reached pickup</Text>
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>I am at the pickup</Text>
+            <Switch
+              value={atPickup}
+              onValueChange={(on) => {
+                Preference.setTestAtPickup(on);
+                setAtPickup(on);
+              }}
+              trackColor={{ true: AppColors.primary }}
+            />
+          </View>
+          <Text style={styles.hint}>
+            {atPickup
+              ? 'ON: an accepted trip shows VEHICLE THERE now, wherever you are.'
+              : 'OFF: VEHICLE THERE shows only within 500 m of the pickup (real GPS).'}
+          </Text>
+        </View>
       </ScrollView>
 
       <Sidebar visible={drawerOpen} onClose={() => setDrawerOpen(false)} />
@@ -213,6 +241,16 @@ const styles = themed(() => ({
   },
   saveText: { ...Typography.body1.semiBold, color: AppColors.white },
   disabled: { opacity: 0.4 },
+  section: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: Primary.c300,
+    gap: 8,
+  },
+  sectionTitle: { ...Typography.body1.bold, color: AppColors.text },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  switchLabel: { ...Typography.body1.semiBold, color: AppColors.text },
   warning: { ...Typography.body2.semiBold, color: AppColors.error500 },
   kmInput: { flex: 1 },
   input: {

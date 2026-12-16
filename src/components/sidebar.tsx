@@ -46,6 +46,7 @@ type Destination =
   | '/cancelled'
   | '/wallet'
   | '/withdraw'
+  | '/subscription'
   | '/profile'
   | '/complete-details'
   | '/test-location';
@@ -163,12 +164,21 @@ export function Sidebar({ visible, onClose }: Props) {
             selected={pathname === '/wallet'}
             onPress={() => go('/wallet')}
           />
-          {/* Withdraw: past withdrawals and the bank account they are paid to. */}
+          {/* Withdraw: past withdrawals and the bank account they are paid to.
+              Hidden from the menu for now (the screen itself is untouched).
           <SidebarCell
             icon="cash-outline"
             title={Strings.sideBarWithdraw}
             selected={pathname === '/withdraw'}
             onPress={() => go('/withdraw')}
+          />
+          */}
+          {/* Subscription: ring first on every new order. */}
+          <SidebarCell
+            icon="star-outline"
+            title={Strings.sideBarSubscription}
+            selected={pathname === '/subscription'}
+            onPress={() => go('/subscription')}
           />
           <SidebarCell
             icon="person-circle-outline"

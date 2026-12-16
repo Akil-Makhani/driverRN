@@ -38,8 +38,8 @@ export function PickupLoadingDetail({ details, files, onUpload, onDelete }: Prop
   const slots: { type: DocumentTypeValue; label: string }[] = isTempo
     ? [
         { type: DocumentType.loadingImage, label: Strings.loadingPhoto },
-        { type: DocumentType.weightSlip, label: Strings.weightSlipPhoto },
         { type: DocumentType.invoice, label: Strings.companyInvoicePhoto },
+        { type: DocumentType.weightSlip, label: Strings.weightSlipPhoto },
       ]
     : [
         { type: DocumentType.weightSlip, label: Strings.weightSlip },

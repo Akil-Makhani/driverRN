@@ -41,6 +41,8 @@ import { themed } from '@/core/theme/themed';
 export interface PhotoSlot {
   type: DocumentTypeValue;
   label: string;
+  /** May be left empty: CONFIRM goes ahead without it (Confirm Load's weight slip). */
+  optional?: boolean;
 }
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -78,10 +80,10 @@ export function closePhotoPicker(): boolean {
   return true;
 }
 
-/** True when every slot has at least one photo and none is still uploading. */
+/** True when every required slot has at least one photo and none is still uploading. */
 export function photosComplete(slots: PhotoSlot[]): boolean {
   const { files, uploading } = useTripDetailStore.getState();
-  return uploading == null && slots.every((s) => files[s.type].length > 0);
+  return uploading == null && slots.every((s) => s.optional || files[s.type].length > 0);
 }
 
 /**
@@ -105,7 +107,9 @@ export function checkPhotos(
     return false;
   }
   if (required && !photosComplete(slots)) {
-    useNoticeStore.setState({ notice: { kind: 'missing', title, message: missingMessage, slots } });
+    // Only the photos that hold CONFIRM up: an optional one is no reason to refuse.
+    const needed = slots.filter((s) => !s.optional);
+    useNoticeStore.setState({ notice: { kind: 'missing', title, message: missingMessage, slots: needed } });
     return false;
   }
   return true;
@@ -236,16 +240,25 @@ export function PhotoCheckNotice() {
 export function TripPhotoSlots({ slots, optional = false }: { slots: PhotoSlot[]; optional?: boolean }) {
   const files = useTripDetailStore((s) => s.files);
   const uploading = useTripDetailStore((s) => s.uploading);
-  const done = slots.filter((s) => files[s.type].length > 0).length;
-  const allDone = done === slots.length;
+  // The counter is about what CONFIRM waits for: an optional photo is not
+  // counted, so "2/2" (green) means the step can go ahead.
+  const counted = slots.some((s) => !s.optional) ? slots.filter((s) => !s.optional) : slots;
+  const done = counted.filter((s) => files[s.type].length > 0).length;
+  const allDone = done === counted.length;
+  // Some required, some not: say which by the asterisk rather than "all required".
+  const mixed = !optional && slots.some((s) => s.optional);
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>{optional ? Strings.tripPhotosOptionalTitle : Strings.tripPhotosTitle}</Text>
+        <Text style={styles.title}>{optional
+            ? Strings.tripPhotosOptionalTitle
+            : mixed
+              ? Strings.tripPhotosStarTitle
+              : Strings.tripPhotosTitle}</Text>
         <View style={[styles.counter, allDone && styles.counterDone]}>
           <Text style={[styles.counterText, allDone && styles.counterTextDone]}>
-            {done}/{slots.length}
+            {done}/{counted.length}
           </Text>
         </View>
       </View>
@@ -296,7 +309,11 @@ export function TripPhotoSlots({ slots, optional = false }: { slots: PhotoSlot[]
               </View>
               <Text style={styles.tileLabel} numberOfLines={2}>
                 {slot.label}
-                {!first ? <Text style={styles.required}> *</Text> : null}
+                {first ? null : slot.optional ? (
+                  <Text style={styles.optionalTag}>{` ${Strings.registerOptional}`}</Text>
+                ) : (
+                  <Text style={styles.required}> *</Text>
+                )}
               </Text>
               <Text style={[styles.tileState, first ? styles.tileStateDone : null]} numberOfLines={1}>
                 {busy
@@ -647,6 +664,7 @@ const styles = themed(() => ({
     minHeight: 34,
   },
   required: { color: AppColors.error500 },
+  optionalTag: { ...Typography.caption.medium, color: TextShade.c600 },
   tileState: { ...Typography.caption.regular, color: AppColors.primary, marginTop: 2 },
   tileStateDone: { color: AppColors.success500 },
   footHint: {

@@ -31,6 +31,7 @@ import { Typography } from '@/core/constants/typography';
 import { useLanguageStore, type Language } from '@/core/i18n/language';
 import { WEEKDAYS, payoutDayText } from '@/core/utils/weekday';
 import { WithdrawRepository } from '@/core/services/withdraw-repository';
+import { useWalletPushRefresh } from '@/features/notification/use-wallet-push-refresh';
 import { formatRupees, toAsciiDigits } from '@/core/utils/number-format';
 import { themed } from '@/core/theme/themed';
 import { isSuccess } from '@/types/api';
@@ -202,6 +203,8 @@ export default function WithdrawScreen() {
   useEffect(() => {
     void load().finally(() => setLoading(false));
   }, [load]);
+  // Paid / not approved / wallet pushes reload this screen as they arrive.
+  useWalletPushRefresh(load);
 
   const startEdit = () => {
     const d = data?.payoutDetails;
