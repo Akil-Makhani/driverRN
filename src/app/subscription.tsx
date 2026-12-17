@@ -3,17 +3,23 @@
  *
  * A subscribed driver rings first on every new order out to the last ring
  * (Tempo App Setting, e.g. 50 km); other drivers ring a few minutes later
- * (bst-api driverSubscription.service.ts and dispatch.service.ts). The driver
- * picks how to pay here: from the wallet, or online on the app's own payment
- * screen (subscription-checkout.tsx: a row per UPI app that opens it with the
- * amount filled in; card / net banking via Cashfree). Or
- * they pay the office, who starts it from the admin panel.
- * A renewal while one runs is added to its end.
+ * (bst-api driverSubscription.service.ts and dispatch.service.ts).
+ *
+ * Subscribing is one UPI AutoPay approval (bst-api driverAutopay.service.ts
+ * subscribe): approving it in the driver's UPI app pays the first period, and
+ * the same mandate takes the price from their bank every period after that -
+ * autopay is on from the first day, with no switch to find. "Cancel
+ * subscription" stops the bank debits; the period already paid runs to its
+ * end, and "Subscribe again" starts a new mandate.
+ *
+ * The driver is told, in their language, what the Cancel button does and what
+ * happens without it: before subscribing (a confirm with the three facts),
+ * right after (a popup with the real dates), and always under the button.
  */
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Switch, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionConfirmDialog } from '@/components/action-confirm-dialog';
@@ -24,36 +30,51 @@ import { AppColors, Primary, TextShade, tc } from '@/core/constants/colors';
 import { Strings } from '@/core/constants/strings';
 import { Typography } from '@/core/constants/typography';
 import { SubscriptionRepository } from '@/core/services/subscription-repository';
-import { hasNativeCheckout, openAutopayCheckout } from '@/features/subscription/native-checkout';
 import { themed } from '@/core/theme/themed';
 import { formatRupees } from '@/core/utils/number-format';
+import { useLanguageStore } from '@/core/i18n/language';
 import { useWalletPushRefresh } from '@/features/notification/use-wallet-push-refresh';
 import { isSuccess } from '@/types/api';
 import type { SubscriptionStatus } from '@/types/subscription';
 
-/** After a purchase: tell the driver autopay can take it from the bank next time. */
-const withAutopayHint = (text: string, d: SubscriptionStatus): string =>
-  d.autopay?.available && d.autopay.state === 'off'
-    ? `${text} ${Strings.autopayAfterBuy.replace('{price}', formatRupees(d.autopay.amount || d.price))}`
-    : text;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** "15 Jan 2027" in the app's language - a date only: the minute means nothing to a driver. */
+const dayLabel = (iso?: string): string => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const lang = useLanguageStore.getState().language;
+  const locale = lang === 'hi' ? 'hi-IN' : lang === 'gu' ? 'gu-IN' : 'en-IN';
+  try {
+    return d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+  } catch {
+    return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+  }
+};
+
+/** The last answer, so reopening the screen shows it at once while it refreshes. */
+let lastStatus: SubscriptionStatus | null = null;
 
 export default function SubscriptionScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [data, setData] = useState<SubscriptionStatus | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setDataState] = useState<SubscriptionStatus | null>(lastStatus);
+  // The spinner only when there is nothing to show yet.
+  const [loading, setLoading] = useState(lastStatus == null);
+  const setData = useCallback((d: SubscriptionStatus | null) => {
+    if (d) lastStatus = d;
+    setDataState(d);
+  }, []);
   const [failed, setFailed] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const [autopayOffOpen, setAutopayOffOpen] = useState(false);
-  /** How the driver chose to pay. */
-  const [method, setMethod] = useState<'wallet' | 'online' | null>(null);
-  /** The online payment opened in the browser, checked when the app is back. */
-  const openPayment = useRef<string | null>(null);
-  /** Set by the pay page's "back to the app" link. */
-  const { payment: returnedPayment } = useLocalSearchParams<{ payment?: string }>();
+  const [cancelOpen, setCancelOpen] = useState(false);
+  /** Before subscribing: how it works, and what Cancel does. */
+  const [askOpen, setAskOpen] = useState(false);
+  /** Just subscribed: the same, with the real dates. */
+  const [onInfo, setOnInfo] = useState<{ until: string; next: string; price: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -68,169 +89,80 @@ export default function SubscriptionScreen() {
       if (__DEV__) console.log('subscription status failed:', e);
       setFailed(true);
     }
-  }, []);
+  }, [setData]);
 
   useEffect(() => {
     void load().finally(() => setLoading(false));
   }, [load]);
-  // The office starting it (or a wallet change) pushes; reload on it.
+  // A bank debit, a failed one, or the office starting it: a push; reload on it.
   useWalletPushRefresh(load);
 
-  // Wallet when it has enough, else online.
-  useEffect(() => {
-    if (!data || method) return;
-    if (data.canPayFromWallet) setMethod('wallet');
-    else if (data.canPayOnline) setMethod('online');
-  }, [data, method]);
-
-  /** Asks the server whether the online payment went through, and says so. */
-  const verify = useCallback(async (paymentId: string) => {
-    setBusy(true);
+  /** Subscribe: approve the UPI AutoPay mandate; the approval pays the first period. */
+  const subscribe = async () => {
+    setAskOpen(false);
     setError('');
-    try {
-      const response = await SubscriptionRepository.verifyOnline(paymentId);
-      if (isSuccess(response) && response.data) {
-        setData(response.data);
-        if (response.data.payment === 'paid') {
-          openPayment.current = null;
-          setNotice(withAutopayHint(Strings.subscriptionStarted.replace('{date}', response.data.until ?? ''), response.data));
-        } else if (response.data.payment === 'pending') {
-          setError(Strings.subscriptionOnlinePending);
-        } else {
-          openPayment.current = null;
-          setError(Strings.subscriptionOnlineNotPaid);
-        }
-      }
-    } catch (e: any) {
-      setError(e?.message || Strings.subscriptionLoadFailed);
-    }
-    setBusy(false);
-  }, []);
-
-  // Back from the browser by the page's link...
-  useEffect(() => {
-    if (returnedPayment) void verify(String(returnedPayment));
-  }, [returnedPayment, verify]);
-  // ...or back from the in-app payment screen (paid, or closed with Back).
-  useFocusEffect(
-    useCallback(() => {
-      if (openPayment.current) void verify(openPayment.current);
-    }, [verify]),
-  );
-
-  /** Online: our own payment screen (subscription-checkout.tsx), on a fresh Cashfree order. */
-  const payOnline = async () => {
+    setNotice('');
     setBusy(true);
-    setError('');
     try {
-      const checkout = await SubscriptionRepository.payOnline();
-      openPayment.current = checkout.paymentId;
+      const mandate = await SubscriptionRepository.subscribe();
+      // The app's own AutoPay screen (installed UPI apps, UPI ID), not
+      // Cashfree's page. This screen reloads when it comes back.
       router.push({
-        pathname: '/subscription-checkout',
+        pathname: '/subscription-autopay',
         params: {
-          paymentId: checkout.paymentId,
-          amount: String(checkout.amount),
+          subscriptionId: mandate.subscriptionId,
+          chargesNow: mandate.chargesNow ? '1' : '0',
+          amount: String(data?.price ?? 0),
           days: String(data?.days ?? 30),
-          sessionId: checkout.paymentSessionId ?? '',
-          orderId: checkout.cashfreeOrderId ?? '',
-          env: checkout.environment,
-          checkoutUrl: checkout.checkoutUrl,
+          untilIso: data?.untilIso ?? '',
         },
       });
     } catch (e: any) {
-      setError(e?.message || Strings.subscriptionOnlineFailed);
-    }
-    setBusy(false);
-  };
-
-  /** Autopay on: approve the UPI AutoPay mandate on Cashfree's screen. */
-  const autopayOn = async () => {
-    setError('');
-    if (!hasNativeCheckout()) {
-      setError(Strings.autopayNeedsUpdate);
-      return;
-    }
-    setBusy(true);
-    try {
-      const mandate = await SubscriptionRepository.autopayOn();
-      if (!mandate.alreadyOn && mandate.sessionId && mandate.subscriptionId) {
-        setBusy(false);
-        await openAutopayCheckout({
-          sessionId: mandate.sessionId,
-          subscriptionId: mandate.subscriptionId,
-          environment: mandate.environment,
-        });
-        setBusy(true);
-      }
-      // The server asks Cashfree; the bank's approval can take a moment.
-      let latest: SubscriptionStatus | null = null;
-      for (let attempt = 0; attempt < 4; attempt++) {
-        if (attempt) await new Promise((r) => setTimeout(r, 2500));
-        const r = await SubscriptionRepository.status();
-        if (r.data) latest = r.data;
-        if (latest?.autopay?.state === 'on') break;
-      }
-      if (latest) {
-        setData(latest);
-        const ap = latest.autopay;
-        if (ap?.state === 'on') {
-          setNotice(
-            Strings.autopayTurnedOn
-              .replace('{price}', formatRupees(ap.amount))
-              .replace('{date}', ap.nextChargeAt ?? latest.until ?? ''),
-          );
-        } else if (ap?.state === 'pending') {
-          setNotice(Strings.autopayPendingText);
-        } else {
-          setError(Strings.autopayNotApproved);
-        }
-      }
-    } catch (e: any) {
       setError(e?.message || Strings.subscriptionLoadFailed);
     }
     setBusy(false);
   };
 
-  const autopayOff = async () => {
-    setAutopayOffOpen(false);
-    setBusy(true);
-    setError('');
-    try {
-      const r = await SubscriptionRepository.autopayOff();
-      if (r.data) setData(r.data);
-      setNotice(Strings.autopayTurnedOff);
-    } catch (e: any) {
-      setError(e?.message || Strings.subscriptionLoadFailed);
-    }
-    setBusy(false);
-  };
-
-  const onPay = () => {
-    if (method === 'wallet') setConfirmOpen(true);
-    else if (method === 'online') void payOnline();
-  };
-
-  const pay = async () => {
-    setConfirmOpen(false);
-    setBusy(true);
-    setError('');
-    try {
-      const response = await SubscriptionRepository.payFromWallet();
-      if (isSuccess(response) && response.data) {
-        setData(response.data);
-        setNotice(withAutopayHint(Strings.subscriptionStarted.replace('{date}', response.data.until ?? ''), response.data));
-      } else {
-        setError(response.message || Strings.subscriptionLoadFailed);
-      }
-    } catch (e: any) {
-      setError(e?.message || Strings.subscriptionLoadFailed);
+  // Back from the AutoPay or payment screen: show what is true now.
+  useFocusEffect(
+    useCallback(() => {
       void load();
+    }, [load]),
+  );
+
+  /** Cancel subscription: no more bank debits; the paid period runs to its end. */
+  const cancel = async () => {
+    setCancelOpen(false);
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const r = await SubscriptionRepository.cancel();
+      if (r.data) {
+        setData(r.data);
+        setNotice(Strings.subCancelled.replace('{date}', dayLabel(r.data.untilIso)));
+      }
+    } catch (e: any) {
+      setError(e?.message || Strings.subscriptionLoadFailed);
     }
     setBusy(false);
   };
 
   const price = formatRupees(data?.price ?? 0);
   const days = String(data?.days ?? 30);
+  const autopay = data?.autopay;
+  const renewing = autopay?.state === 'on';
+  const pending = autopay?.state === 'pending';
+  /** Paid till a date, but no longer renewing (cancelled, or bought before autopay). */
+  const endsSoon = !!data?.active && !renewing && !pending;
+  const untilDay = dayLabel(data?.untilIso);
+  /** Where a new payment now would end: one period after the paid one. */
+  const newEndDay = data?.untilIso
+    ? dayLabel(new Date(new Date(data.untilIso).getTime() + (Number(data?.days) || 30) * 24 * 60 * 60 * 1000).toISOString())
+    : '';
+  const nextDay = dayLabel(autopay?.nextChargeAtIso ?? data?.untilIso);
+  /** "₹200 a month" when the period is a month, else "₹200 for 7 days". */
+  const monthly = Number(days) >= 28 && Number(days) <= 31;
 
   return (
     <View style={styles.screen}>
@@ -273,7 +205,7 @@ export default function SubscriptionScreen() {
                       {data.active ? Strings.subscriptionHeroActive : Strings.subscriptionHeroInactive}
                     </Text>
                     {data.active && data.until ? (
-                      <Text style={styles.heroSub}>{Strings.subscriptionTill.replace('{date}', data.until)}</Text>
+                      <Text style={styles.heroSub}>{Strings.easyTill.replace('{date}', dayLabel(data.untilIso))}</Text>
                     ) : null}
                   </View>
                   {data.active ? (
@@ -286,93 +218,92 @@ export default function SubscriptionScreen() {
                 </View>
               </View>
 
-              {/* Autopay: the price from the bank every period, while subscribed. */}
-              {data.autopay && (data.autopay.available || data.autopay.state !== 'off') && (data.active || data.autopay.state !== 'off') ? (
-                <View style={[styles.card, data.autopay.state === 'on' && styles.autopayOn]}>
-                  <View style={styles.autopayHead}>
-                    <MaterialCommunityIcons name="autorenew" size={22} color={AppColors.primary} />
-                    <Text style={[styles.sectionTitle, styles.autopayTitle]}>{Strings.autopayTitle}</Text>
-                    <Switch
-                      value={data.autopay.state !== 'off'}
-                      disabled={busy}
-                      onValueChange={(on) => (on ? void autopayOn() : setAutopayOffOpen(true))}
-                      trackColor={{ true: AppColors.primary }}
-                    />
-                  </View>
-                  <Text style={styles.hint}>
-                    {(data.autopay.state === 'on'
-                      ? Strings.autopayOnText
-                      : data.autopay.state === 'pending'
-                        ? Strings.autopayPendingText
-                        : Strings.autopayOffText
-                    )
-                      .replace('{price}', formatRupees(data.autopay.amount))
-                      .replace('{days}', String(data.autopay.days))
-                      .replace('{date}', data.autopay.nextChargeAt ?? data.until ?? '')}
-                  </Text>
-                </View>
-              ) : null}
-
-              {/* What it gives. */}
+              {/* What it gives: only the driver's gain. */}
               <View style={styles.card}>
                 <Text style={styles.sectionTitle}>{Strings.subscriptionBenefitTitle}</Text>
-                <Benefit icon="bell-ring-outline" text={Strings.subscriptionBenefit1.replace('{km}', String(data.firstRingKm))} />
-                {/* Only what the driver gains: how the rings work for others is not theirs to weigh. */}
+                {/* No km here: the reach is the office's setting, not the driver's business. */}
+                <Benefit icon="bell-ring-outline" text={Strings.subscriptionBenefit1} />
                 <Benefit icon="trending-up" text={Strings.subscriptionBenefit2} />
               </View>
 
-              {/* Pay. */}
-              {data.onSale ? (
-                <View style={styles.card}>
-                  <Text style={styles.price}>
-                    {Strings.subscriptionPrice.replace('{price}', price).replace('{days}', days)}
-                  </Text>
-                  {data.active ? (
-                    <Text style={styles.hint}>{Strings.subscriptionExtendNote.replace('{days}', days)}</Text>
-                  ) : null}
-
-                  {/* Two ways to pay; the driver picks one. */}
-                  <Text style={styles.chooseTitle}>{Strings.subscriptionChooseHow}</Text>
-                  <PayOption
-                    icon="wallet-outline"
-                    title={Strings.subscriptionOptWallet}
-                    sub={(data.canPayFromWallet ? Strings.subscriptionOptWalletSub : Strings.subscriptionOptWalletLow).replace(
-                      '{price}',
-                      price,
-                    )}
-                    selected={method === 'wallet'}
-                    disabled={!data.canPayFromWallet}
-                    onPress={() => setMethod('wallet')}
-                  />
-                  {data.canPayOnline ? (
-                    <PayOption
-                      icon="credit-card-outline"
-                      title={Strings.subscriptionOptOnline}
-                      sub={Strings.subscriptionOptOnlineSub}
-                      selected={method === 'online'}
-                      onPress={() => setMethod('online')}
-                    />
-                  ) : null}
-
-                  <Pressable
-                    disabled={!method || busy}
-                    onPress={onPay}
-                    style={[styles.payButton, (!method || busy) && styles.disabled]}
-                  >
-                    <Text style={styles.payText}>
-                      {(data.active ? Strings.subscriptionExtendButton : Strings.subscriptionPayButton).replace(
-                        '{price}',
-                        price,
+              {/* The plan, in one of four plain states: a big line saying what
+                  happens, one short line, one button with words on it. */}
+              {data.onSale || data.active ? (
+                <View style={[styles.card, renewing && styles.cardRenewing, endsSoon && styles.cardStopping]}>
+                  {renewing ? (
+                    <>
+                      <View style={styles.stateRow}>
+                        <MaterialCommunityIcons name="autorenew" size={22} color={AppColors.success500} />
+                        <Text style={styles.stateTitle}>{Strings.easyRenewTitle}</Text>
+                      </View>
+                      <Text style={styles.stateBig}>
+                        {Strings.easyNextPay
+                          .replace('{price}', formatRupees(autopay?.amount || data.price))
+                          .replace('{date}', nextDay)}
+                      </Text>
+                      <Pressable
+                        disabled={busy}
+                        onPress={() => setCancelOpen(true)}
+                        style={[styles.cancelButton, busy && styles.disabled]}
+                      >
+                        <Text style={styles.cancelText}>{Strings.subCancelButton}</Text>
+                      </Pressable>
+                      <Text style={styles.smallNote}>{Strings.easyIfCancel.replace('{date}', untilDay)}</Text>
+                    </>
+                  ) : pending ? (
+                    <>
+                      <View style={styles.stateRow}>
+                        <MaterialCommunityIcons name="timer-sand" size={22} color="#B54708" />
+                        <Text style={styles.stateTitle}>{Strings.easyPendingTitle}</Text>
+                      </View>
+                      <Text style={styles.hint}>{Strings.easyPendingLine}</Text>
+                      <Pressable
+                        disabled={busy}
+                        onPress={() => setCancelOpen(true)}
+                        style={[styles.cancelButton, busy && styles.disabled]}
+                      >
+                        <Text style={styles.cancelText}>{Strings.subCancelButton}</Text>
+                      </Pressable>
+                    </>
+                  ) : endsSoon ? (
+                    <>
+                      <View style={styles.stateRow}>
+                        <MaterialCommunityIcons name="calendar-remove" size={22} color={AppColors.error500} />
+                        <Text style={styles.stateTitle}>{Strings.easyStopsTitle.replace('{date}', untilDay)}</Text>
+                      </View>
+                      <Text style={styles.hint}>{Strings.easyStopsLine}</Text>
+                      {data.onSale ? (
+                        <Pressable
+                          disabled={busy}
+                          onPress={() => setAskOpen(true)}
+                          style={[styles.payButton, busy && styles.disabled]}
+                        >
+                          <Text style={styles.payText}>{Strings.subSubscribeAgain.replace('{price}', price)}</Text>
+                        </Pressable>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.price}>
+                        {monthly
+                          ? Strings.easyBuyTitle.replace('{price}', price)
+                          : Strings.subscriptionPrice.replace('{price}', price).replace('{days}', days)}
+                      </Text>
+                      <Text style={styles.hint}>{Strings.easyBuyLine}</Text>
+                      {data.onSale ? (
+                        <Pressable
+                          disabled={busy}
+                          onPress={() => setAskOpen(true)}
+                          style={[styles.payButton, busy && styles.disabled]}
+                        >
+                          <Text style={styles.payText}>{Strings.easyBuyButton.replace('{price}', price)}</Text>
+                        </Pressable>
+                      ) : (
+                        <Text style={styles.hint}>{Strings.subscriptionNotOnSale}</Text>
                       )}
-                    </Text>
-                  </Pressable>
-
+                    </>
+                  )}
                   {error ? <Text style={styles.warning}>{error}</Text> : null}
-
-                  <View style={styles.office}>
-                    <MaterialCommunityIcons name="office-building-outline" size={20} color={AppColors.primary} />
-                    <Text style={styles.officeText}>{Strings.subscriptionPayOffice.replace('{price}', price)}</Text>
-                  </View>
                 </View>
               ) : (
                 <View style={styles.card}>
@@ -393,8 +324,8 @@ export default function SubscriptionScreen() {
                             : h.paidFrom === 'autopay'
                               ? Strings.subscriptionPaidAutopay
                               : h.paidFrom === 'online'
-                              ? Strings.subscriptionOptOnline
-                              : Strings.subscriptionPaidOffice}
+                                ? Strings.subscriptionOptOnline
+                                : Strings.subscriptionPaidOffice}
                         </Text>
                         <Text style={styles.historySub}>
                           {Strings.subscriptionPeriod.replace('{days}', String(h.days)).replace('{date}', h.endsAt ?? '')}
@@ -413,65 +344,64 @@ export default function SubscriptionScreen() {
 
       {busy ? <TruckLoader fill veil /> : null}
 
+      {/* Before subscribing: what happens now, if kept, and if cancelled. */}
       <ActionConfirmDialog
-        visible={autopayOffOpen}
-        tone="danger"
-        icon="autorenew-off"
-        title={Strings.autopayTurnOffTitle}
-        message={Strings.autopayTurnOffBody.replace('{date}', data?.until ?? '')}
-        confirmLabel={Strings.autopayTurnOffYes}
-        cancelLabel={Strings.autopayTurnOffNo}
-        onConfirm={() => void autopayOff()}
-        onCancel={() => setAutopayOffOpen(false)}
-      />
-
-      <ActionConfirmDialog
-        visible={confirmOpen}
+        visible={askOpen}
         tone="primary"
         icon="crown"
-        title={Strings.subscriptionConfirmTitle.replace('{price}', price)}
-        message={Strings.subscriptionConfirmBody.replace('{price}', price).replace('{days}', days)}
-        confirmLabel={Strings.subscriptionConfirmYes}
-        cancelLabel={Strings.subscriptionConfirmNo}
-        onConfirm={() => void pay()}
-        onCancel={() => setConfirmOpen(false)}
+        title={Strings.subAskTitle.replace('{price}', price)}
+        message={Strings.subAskBody}
+        details={
+          endsSoon
+            ? [
+                // Still paid till a date: this payment adds a period after it.
+                Strings.subAgainNow.replace('{price}', price).replace('{date}', newEndDay),
+                Strings.subAgainKeep.replace('{date}', newEndDay).replace('{price}', price),
+                Strings.subHowCancel.replace('{button}', Strings.subCancelButton),
+              ]
+            : [
+                Strings.subHowNow.replace('{price}', price).replace('{days}', days),
+                Strings.subHowKeep.replace(/\{price\}/g, price).replace('{days}', days),
+                Strings.subHowCancel.replace('{button}', Strings.subCancelButton),
+              ]
+        }
+        confirmLabel={Strings.subAskYes}
+        cancelLabel={Strings.subAskNo}
+        onConfirm={() => void subscribe()}
+        onCancel={() => setAskOpen(false)}
+      />
+
+      {/* Just subscribed: the same, with the real dates. One button. */}
+      <ActionConfirmDialog
+        visible={onInfo != null}
+        tone="success"
+        icon="check-circle-outline"
+        title={Strings.subOnTitle}
+        message={Strings.subOnBody.replace('{date}', onInfo?.until ?? '')}
+        details={
+          onInfo
+            ? [
+                Strings.subIfKeep.replace('{date}', onInfo.next).replace('{price}', onInfo.price),
+                Strings.subIfCancel.replace('{button}', Strings.subCancelButton).replace('{date}', onInfo.until),
+              ]
+            : undefined
+        }
+        cancelLabel={Strings.subGotIt}
+        onCancel={() => setOnInfo(null)}
+      />
+
+      <ActionConfirmDialog
+        visible={cancelOpen}
+        tone="danger"
+        icon="close-circle-outline"
+        title={Strings.subCancelTitle}
+        message={Strings.subCancelBody.replace('{date}', untilDay)}
+        confirmLabel={Strings.subCancelYes}
+        cancelLabel={Strings.subCancelNo}
+        onConfirm={() => void cancel()}
+        onCancel={() => setCancelOpen(false)}
       />
     </View>
-  );
-}
-
-function PayOption({
-  icon,
-  title,
-  sub,
-  selected,
-  disabled = false,
-  onPress,
-}: {
-  icon: keyof typeof MaterialCommunityIcons.glyphMap;
-  title: string;
-  sub: string;
-  selected: boolean;
-  disabled?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.option, selected && styles.optionOn, disabled && styles.disabled]}
-    >
-      <MaterialCommunityIcons name={icon} size={24} color={AppColors.primary} />
-      <View style={styles.optionMain}>
-        <Text style={styles.optionTitle}>{title}</Text>
-        <Text style={styles.optionSub}>{sub}</Text>
-      </View>
-      <MaterialCommunityIcons
-        name={selected ? 'radiobox-marked' : 'radiobox-blank'}
-        size={22}
-        color={selected ? AppColors.primary : TextShade.c500}
-      />
-    </Pressable>
   );
 }
 
@@ -516,41 +446,43 @@ const styles = themed(() => ({
   daysPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: tc('#FEF0C7') },
   daysPillText: { ...Typography.caption.bold, color: '#B54708' },
   card: { borderRadius: 14, padding: 16, borderWidth: 1, borderColor: Primary.c200, gap: 10 },
+  cardRenewing: { borderColor: AppColors.success500, backgroundColor: AppColors.success50 },
+  cardStopping: { borderColor: tc('#FDA29B'), backgroundColor: tc('#FEF3F2') },
+  stateRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  stateTitle: { ...Typography.subtitle1.extraBold, color: AppColors.text, flex: 1 },
+  stateBig: { ...Typography.h4.extraBold, color: AppColors.text },
+  smallNote: { ...Typography.body2.regular, color: TextShade.c700, textAlign: 'center' },
   sectionTitle: { ...Typography.subtitle2.extraBold, color: AppColors.text },
   benefit: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   benefitText: { ...Typography.body2.semiBold, color: TextShade.c700, flex: 1 },
-  price: { ...Typography.h4.extraBold, color: AppColors.text },
-  autopayOn: { borderColor: AppColors.success500, backgroundColor: AppColors.success50 },
-  autopayHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  autopayTitle: { flex: 1 },
-  chooseTitle: { ...Typography.body1.bold, color: AppColors.text, marginTop: 4 },
-  option: {
+  planHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  price: { ...Typography.h4.extraBold, color: AppColors.text, flexShrink: 1 },
+  renewPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: Primary.c200,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    backgroundColor: AppColors.white,
   },
-  optionOn: { borderColor: AppColors.primary, backgroundColor: Primary.c100 },
-  optionMain: { flex: 1 },
-  optionTitle: { ...Typography.body1.bold, color: AppColors.text },
-  optionSub: { ...Typography.body2.regular, color: TextShade.c700 },
+  renewPillText: { ...Typography.caption.bold, color: AppColors.success500 },
   hint: { ...Typography.body2.regular, color: TextShade.c700 },
   payButton: { ...PrimaryButton.shape, marginTop: 4 },
   payText: { ...PrimaryButton.label },
+  cancelButton: {
+    height: 48,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: AppColors.error500,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+    backgroundColor: AppColors.white,
+  },
+  cancelText: { ...Typography.body1.bold, color: AppColors.error500 },
   disabled: { opacity: 0.4 },
   warning: { ...Typography.body2.semiBold, color: AppColors.error500 },
-  office: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    padding: 12,
-    borderRadius: 10,
-    backgroundColor: Primary.c100,
-  },
-  officeText: { ...Typography.body2.semiBold, color: AppColors.text, flex: 1 },
   historyRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
   historyLine: { borderTopWidth: 1, borderTopColor: Primary.c200 },
   historyMain: { flex: 1, gap: 2 },

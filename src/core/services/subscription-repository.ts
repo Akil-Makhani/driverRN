@@ -44,6 +44,48 @@ export const SubscriptionRepository = {
     if (!links?.default) throw new Error(raw?.message || 'UPI is not available right now');
     return links;
   },
+  /**
+   * Subscribe: one UPI AutoPay mandate - approving it on Cashfree's screen
+   * pays the first period, and it renews from the bank until cancelled.
+   */
+  async subscribe(): Promise<{
+    subscriptionId: string;
+    sessionId: string;
+    environment: 'SANDBOX' | 'PRODUCTION';
+    /** True: approving pays the first period now. False: nothing now, renews later. */
+    chargesNow: boolean;
+  }> {
+    const raw = await ApiService.post(ApiUrls.subscriptionSubscribe, {});
+    const d = raw?.data ?? {};
+    if (!d.sessionId || !d.subscriptionId) throw new Error(raw?.message || 'Could not start the subscription');
+    return {
+      subscriptionId: String(d.subscriptionId),
+      sessionId: String(d.sessionId),
+      environment: d.environment === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX',
+      chargesNow: d.chargesNow === true,
+    };
+  },
+  /** The app's own AutoPay screen: a link per UPI app (gpay, phonepe, paytm, bhim, amazonpay, default). */
+  async mandateLinks(subscriptionId: string): Promise<Record<string, string>> {
+    const raw = await ApiService.post(ApiUrls.subscriptionMandateLinks(subscriptionId), {});
+    const links = raw?.data?.links;
+    if (!links?.default) throw new Error(raw?.message || 'UPI is not available right now');
+    return links;
+  },
+  /** Sends the AutoPay approval request to a UPI ID. */
+  async mandateCollect(subscriptionId: string, upiId: string): Promise<void> {
+    await ApiService.post(ApiUrls.subscriptionMandateCollect(subscriptionId), { upiId });
+  },
+  /** Long poll: 'on' once approved, 'pending' while the bank decides, else 'waiting'. */
+  async mandateAwait(subscriptionId: string): Promise<'on' | 'pending' | 'waiting'> {
+    const raw = await ApiService.post(ApiUrls.subscriptionMandateAwait(subscriptionId), {});
+    const st = raw?.data?.status;
+    return st === 'on' || st === 'pending' ? st : 'waiting';
+  },
+  /** Cancel subscription: no more bank debits; answers the new status. */
+  async cancel(): Promise<SubscriptionResponse> {
+    return parseSubscriptionResponse(await ApiService.post(ApiUrls.subscriptionCancel, {}));
+  },
   /** Autopay on: the mandate to approve on Cashfree's screen, or alreadyOn. */
   async autopayOn(): Promise<{
     alreadyOn?: boolean;

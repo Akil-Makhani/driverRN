@@ -1,5 +1,20 @@
-import { TABLES, useLanguageStore } from '@/core/i18n/language';
+import { TABLES, useLanguageStore, type Language } from '@/core/i18n/language';
 import type { Translations } from '@/core/i18n/en';
+
+/**
+ * The table to read. In development it is read from the language file every
+ * time: Fast Refresh swaps a language file's exports but not the TABLES object
+ * built from them at start-up, so newly added text came out blank until the
+ * app was fully restarted. Release builds have no Fast Refresh and use TABLES.
+ */
+/* eslint-disable @typescript-eslint/no-require-imports */
+const tableFor = (language: Language): Translations | undefined => {
+  if (!__DEV__) return TABLES[language];
+  if (language === 'hi') return require('../i18n/hi').hi;
+  if (language === 'gu') return require('../i18n/gu').gu;
+  return require('../i18n/en').en;
+};
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 /**
  * UI copy in the driver's chosen language (see core/i18n).
@@ -18,7 +33,7 @@ export const Strings: Translations = new Proxy({} as Translations, {
   // but not the language tables) falls back to English, then to '', so a
   // screen calling `.replace()` on it never crashes.
   get: (_, key: string) =>
-    TABLES[useLanguageStore.getState().language]?.[key as keyof Translations] ??
-    TABLES.en?.[key as keyof Translations] ??
+    tableFor(useLanguageStore.getState().language)?.[key as keyof Translations] ??
+    tableFor('en')?.[key as keyof Translations] ??
     '',
 });

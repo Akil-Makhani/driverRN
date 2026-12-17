@@ -111,6 +111,7 @@ export default function RootLayout() {
             <Stack.Screen name="subscription" />
             <Stack.Screen name="subscription-pay" />
             <Stack.Screen name="subscription-checkout" />
+            <Stack.Screen name="subscription-autopay" />
           </Stack>
 
           {/* Above the Stack, so the registration popup belongs to the app

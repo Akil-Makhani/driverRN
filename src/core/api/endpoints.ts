@@ -112,6 +112,11 @@ export const ApiUrls = {
   subscriptionVerifyOnline: (id: string) => `/driver/subscription/pay-online/${id}/verify`,
   subscriptionAwaitOnline: (id: string) => `/driver/subscription/pay-online/${id}/await`,
   subscriptionUpiLinks: (id: string) => `/driver/subscription/pay-online/${id}/upi-links`,
+  subscriptionSubscribe: '/driver/subscription/subscribe',
+  subscriptionCancel: '/driver/subscription/cancel',
+  subscriptionMandateLinks: (id: string) => `/driver/subscription/mandate/${id}/upi-links`,
+  subscriptionMandateCollect: (id: string) => `/driver/subscription/mandate/${id}/collect`,
+  subscriptionMandateAwait: (id: string) => `/driver/subscription/mandate/${id}/await`,
   subscriptionAutopayOn: '/driver/subscription/autopay/on',
   subscriptionAutopayOff: '/driver/subscription/autopay/off',
 

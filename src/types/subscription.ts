@@ -21,6 +21,8 @@ export interface SubscriptionStatus {
   active: boolean;
   /** "7:05 PM 3 Feb 2026" while active. */
   until?: string;
+  /** The same moment as ISO, for a date-only label. */
+  untilIso?: string;
   daysLeft: number;
   price: number;
   days: number;
@@ -41,6 +43,9 @@ export interface SubscriptionStatus {
     days: number;
     /** "7:05 PM 3 Feb 2026": the next bank debit while on. */
     nextChargeAt?: string;
+    nextChargeAtIso?: string;
+    /** Set when the subscription was cancelled (no more bank debits). */
+    cancelledAt?: string;
   };
   /** Only on the answer to a verify: what Cashfree said about that payment. */
   payment?: 'paid' | 'pending' | 'not-paid';
@@ -78,6 +83,7 @@ export const parseSubscriptionResponse = (j: any): SubscriptionResponse => ({
     ? {
         active: j.data.active === true,
         until: formatTimestamp(j.data.until),
+        untilIso: str(j.data.until ?? undefined) || undefined,
         daysLeft: num(j.data.daysLeft) ?? 0,
         price: num(j.data.price) ?? 0,
         days: num(j.data.days) ?? 30,
@@ -96,6 +102,8 @@ export const parseSubscriptionResponse = (j: any): SubscriptionResponse => ({
                 amount: num(j.data.autopay.amount) ?? 0,
                 days: num(j.data.autopay.days) ?? 30,
                 nextChargeAt: formatTimestamp(j.data.autopay.nextChargeAt),
+                nextChargeAtIso: str(j.data.autopay.nextChargeAt ?? undefined) || undefined,
+                cancelledAt: formatTimestamp(j.data.autopay.cancelledAt),
               },
             }
           : {}),
