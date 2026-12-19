@@ -588,7 +588,7 @@ export const gu: Translations = {
   pendingIncompleteNote: 'તમારો મોબાઇલ નંબર ચકાસાઈ ગયો છે અને આ ફોનમાં સેવ છે. કાગળો પાસે હોય ત્યારે બાકીની વિગતો ભરો.',
   newOrderTitle: 'નવો ઓર્ડર',
   offerPickup: 'પિકઅપ',
-  offerDrop: 'ડ્રોપ',
+  offerDrop: 'ડિલિવરી',
   offerAway: 'દૂર',
   offerAccept: 'સ્વીકારો',
   offerReject: 'નકારો',

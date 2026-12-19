@@ -56,6 +56,8 @@ import {
 } from './trip-photo-slots';
 import { themed } from '@/core/theme/themed';
 
+const CODE_LENGTH = 6;
+
 export interface DeliveredLine {
   qty: number;
   weight: number;
@@ -94,7 +96,8 @@ export function ConfirmDeliverySheet({
   const [autoFilled, setAutoFilled] = useState(false);
   const [checking, setChecking] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
-  const { contentRef, keyboardOpen } = useSheetKeyboard(scrollRef);
+  const codeInputRef = useRef<TextInput>(null);
+  const { contentRef, keyboardOpen } = useSheetKeyboard(scrollRef, codeInputRef);
 
   // Every opening starts from what was loaded, so a cancelled edit is not
   // carried into the next attempt.
@@ -232,35 +235,30 @@ export function ConfirmDeliverySheet({
                 the field and squeezed the rows to a strip. */}
             {needsCode ? (
               <View style={codeStyles.box}>
-                <Text style={codeStyles.label}>{Strings.deliveryCodeLabel}</Text>
+                <View style={codeStyles.head}>
+                  <Text style={codeStyles.label}>{Strings.deliveryCodeLabel}</Text>
+                  <Pressable
+                    style={codeStyles.paste}
+                    onPress={() => void pasteCode()}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                  >
+                    <MaterialCommunityIcons name="content-paste" size={16} color={AppColors.primary} />
+                    <Text style={codeStyles.pasteText}>{Strings.deliveryCodePaste}</Text>
+                  </Pressable>
+                </View>
                 <Text style={codeStyles.hint}>{Strings.deliveryCodeHint}</Text>
-                <View style={codeStyles.row}>
-                <TextInput
-                  style={[codeStyles.input, codeError ? codeStyles.inputError : null]}
-                  // The driver sees the code in their own script (२६३५४४);
-                  // `code` stays ASCII for the server.
-                  value={localDigits(code)}
-                  onChangeText={(text) => {
-                    setCode(digitsOnly(text, 6));
+                <CodeBoxes
+                  inputRef={codeInputRef}
+                  code={code}
+                  hasError={codeError != null}
+                  onChange={(digits) => {
+                    setCode(digits);
                     setAutoFilled(false);
                     if (codeError) setCodeError(null);
                   }}
-                  placeholder={Strings.deliveryCodePlaceholder}
-                  placeholderTextColor={TextShade.c500}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  returnKeyType="done"
-                  onSubmitEditing={() => void confirm()}
+                  onSubmit={() => void confirm()}
                 />
-                <Pressable
-                  style={codeStyles.paste}
-                  onPress={() => void pasteCode()}
-                  accessibilityRole="button"
-                >
-                  <MaterialCommunityIcons name="content-paste" size={18} color={AppColors.primary} />
-                  <Text style={codeStyles.pasteText}>{Strings.deliveryCodePaste}</Text>
-                </Pressable>
-                </View>
                 {autoFilled && !codeError ? (
                   <View style={codeStyles.filled}>
                     <MaterialCommunityIcons name="check-circle" size={16} color={AppColors.success500} />
@@ -349,6 +347,67 @@ function codeErrorText(e: unknown): string {
   }
 }
 
+/**
+ * The delivery code as six boxes, one digit each, like the login OTP. One wide
+ * field went blank the moment it was tapped, so nothing on it said what to type
+ * or how many digits were still missing.
+ */
+function CodeBoxes({
+  inputRef,
+  code,
+  hasError,
+  onChange,
+  onSubmit,
+}: {
+  inputRef: React.RefObject<TextInput | null>;
+  code: string;
+  hasError: boolean;
+  onChange: (digits: string) => void;
+  onSubmit: () => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={codeStyles.boxes}>
+      {Array.from({ length: CODE_LENGTH }, (_, i) => {
+        const active = focused && i === Math.min(code.length, CODE_LENGTH - 1);
+        return (
+          <View
+            key={i}
+            style={[
+              codeStyles.digitBox,
+              code[i] ? codeStyles.digitBoxFilled : null,
+              active ? codeStyles.digitBoxActive : null,
+              hasError ? codeStyles.digitBoxError : null,
+            ]}
+          >
+            {code[i] ? (
+              // Drawn in the driver's script (२६३५४४); `code` stays ASCII.
+              <Text style={codeStyles.digit}>{localDigits(code[i])}</Text>
+            ) : active ? (
+              <View style={codeStyles.caret} />
+            ) : null}
+          </View>
+        );
+      })}
+      <TextInput
+        ref={inputRef}
+        style={codeStyles.hiddenInput}
+        value={code}
+        onChangeText={(text) => onChange(digitsOnly(text, CODE_LENGTH))}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        accessibilityLabel={Strings.deliveryCodePlaceholder}
+        keyboardType="number-pad"
+        autoComplete="off"
+        maxLength={CODE_LENGTH}
+        caretHidden
+        returnKeyType="done"
+        onSubmitEditing={onSubmit}
+      />
+    </View>
+  );
+}
+
 /** Product and size as plain text: fixed at Confirm Load, not editable here. */
 function Locked({ text }: { text: string }) {
   return (
@@ -379,31 +438,36 @@ const codeStyles = themed(() => ({
     borderColor: Primary.c300,
     backgroundColor: Primary.c100,
   },
-  label: { ...Typography.body2.extraBold, color: AppColors.text },
-  hint: { ...Typography.body2.medium, color: TextShade.c700, marginTop: 2 },
-  row: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, marginTop: 10 },
-  input: {
+  head: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8 },
+  label: { flex: 1, ...Typography.body1.extraBold, color: AppColors.text },
+  hint: { ...Typography.body2.medium, color: TextShade.c700, marginTop: 4 },
+  boxes: { flexDirection: 'row' as const, gap: 6, marginTop: 10 },
+  digitBox: {
     flex: 1,
-    height: 48,
-    paddingHorizontal: 12,
+    height: 50,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: AppColors.primary,
+    borderWidth: 1,
+    borderColor: Primary.c300,
     backgroundColor: AppColors.white,
-    ...Typography.h4.bold,
-    letterSpacing: 8,
-    textAlign: 'center' as const,
-    color: AppColors.text,
   },
-  inputError: { borderColor: AppColors.error500 },
+  digitBoxFilled: { borderColor: AppColors.primary },
+  digitBoxActive: { borderWidth: 2, borderColor: AppColors.primary },
+  digitBoxError: { borderColor: AppColors.error500 },
+  digit: { ...Typography.h3.bold, color: AppColors.text },
+  caret: { width: 2, height: 24, backgroundColor: AppColors.primary },
+  // Invisible, over the boxes: it takes the taps and the typing. The tiny font
+  // keeps a tap on any box landing after the last digit, not between two.
+  hiddenInput: { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0, opacity: 0, fontSize: 1, padding: 0 },
   paste: {
-    height: 48,
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: 4,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 6,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: AppColors.primary,
     backgroundColor: AppColors.white,
   },

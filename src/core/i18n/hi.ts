@@ -588,7 +588,7 @@ export const hi: Translations = {
   pendingIncompleteNote: 'आपका मोबाइल नंबर जाँचा जा चुका है और इस फ़ोन में सेव है। कागज़ पास हों तब बाकी जानकारी भर दें।',
   newOrderTitle: 'नया ऑर्डर',
   offerPickup: 'पिकअप',
-  offerDrop: 'ड्रॉप',
+  offerDrop: 'डिलीवरी',
   offerAway: 'दूर',
   offerAccept: 'स्वीकार करें',
   offerReject: 'मना करें',

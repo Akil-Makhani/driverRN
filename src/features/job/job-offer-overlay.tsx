@@ -533,7 +533,7 @@ function Stop({
   subtitle,
 }: {
   kind: 'pickup' | 'drop';
-  /** Fallback when no time or distance is known for this leg. */
+  /** PICKUP or DELIVERY, always shown: the dot's colour alone did not say which. */
   label: string;
   /** "21 mins (6.6 km)" — the line the driver reads first. */
   lead: string;
@@ -546,11 +546,17 @@ function Stop({
         style={[styles.dot, kind === 'pickup' ? styles.dotPickup : styles.dotDrop]}
       />
       <View style={styles.stopBody}>
-        {lead ? (
-          <Text style={styles.stopLead}>{lead}</Text>
-        ) : (
-          <Text style={styles.stopLabel}>{label}</Text>
-        )}
+        <View style={styles.stopHead}>
+          <Text
+            style={[
+              styles.stopLabel,
+              kind === 'pickup' ? styles.stopLabelPickup : styles.stopLabelDrop,
+            ]}
+          >
+            {label}
+          </Text>
+          {Boolean(lead) && <Text style={styles.stopLead}>{lead}</Text>}
+        </View>
         <Text style={styles.stopTitle} numberOfLines={1}>
           {title}
         </Text>
@@ -742,7 +748,18 @@ const styles = themed(() => ({
     backgroundColor: Primary.c200,
   },
   stopBody: { flex: 1 },
-  stopLabel: { ...Typography.overline2.bold, color: TextShade.c500 },
+  stopHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
+  // Which end this is, in the colour of its dot and its pin on the map.
+  stopLabel: {
+    ...Typography.body2.extraBold,
+    color: AppColors.white,
+    paddingHorizontal: 8,
+    paddingVertical: 1,
+    borderRadius: 5,
+    overflow: 'hidden',
+  },
+  stopLabelPickup: { backgroundColor: AppColors.success500 },
+  stopLabelDrop: { backgroundColor: AppColors.error500 },
   // The leg's time and distance. Sized above the address on purpose — it is
   // what the decision turns on, and the address only matters once made.
   stopLead: { ...Typography.body2.extraBold, color: AppColors.primary },

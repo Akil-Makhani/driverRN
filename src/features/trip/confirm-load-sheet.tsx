@@ -476,7 +476,11 @@ function LoadRow({
  * Wrap the list's children in a View with `contentRef`; the field's position
  * is measured against it.
  */
-export function useSheetKeyboard(scrollRef: React.RefObject<ScrollView | null>) {
+export function useSheetKeyboard(
+  scrollRef: React.RefObject<ScrollView | null>,
+  /** The field at the head of the list: shown with its heading, not scrolled up to itself. */
+  topInputRef?: React.RefObject<TextInput | null>,
+) {
   const contentRef = useRef<View>(null);
   const keyboardOpen = useKeyboardState((state) => state.isVisible);
 
@@ -487,6 +491,10 @@ export function useSheetKeyboard(scrollRef: React.RefObject<ScrollView | null>) 
         const input = TextInput.State.currentlyFocusedInput();
         const content = contentRef.current;
         if (!input || !content) return;
+        if (topInputRef?.current && input === topInputRef.current) {
+          scrollRef.current?.scrollTo({ y: 0, animated: true });
+          return;
+        }
         input.measureLayout(
           content,
           (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true }),
@@ -495,7 +503,7 @@ export function useSheetKeyboard(scrollRef: React.RefObject<ScrollView | null>) 
       });
     });
     return () => sub.remove();
-  }, [scrollRef]);
+  }, [scrollRef, topInputRef]);
 
   return { contentRef, keyboardOpen };
 }

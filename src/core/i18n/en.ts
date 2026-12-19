@@ -723,7 +723,7 @@ export const en = {
   // Broadcast dispatch (new — no Flutter counterpart)
   newOrderTitle: 'NEW ORDER',
   offerPickup: 'PICKUP',
-  offerDrop: 'DROP',
+  offerDrop: 'DELIVERY',
   offerAway: 'away',
   offerAccept: 'ACCEPT',
   offerReject: 'REJECT',
